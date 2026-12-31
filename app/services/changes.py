@@ -86,6 +86,8 @@ class ChangeService:
         self._fallback: dict[str, tuple[str, str]] = {}
         self._guard = threading.Lock()
         self.finder: Callable[[str, str], list[str]] = find_by_mac
+        self.spot: Callable[[Device], str] = lambda d: ""
+        """Ulaşılamayan switch'i kabloda arar; bulduğu adres ya da boş."""
         """(MAC, eski adres) -> switch'in bulunabileceği adresler."""
 
     # --- taslak -----------------------------------------------------------
@@ -358,6 +360,9 @@ class ChangeService:
         self._fallback.pop(device.id, None)
         where = device.pending.host if device.pending else device.host
         self._mark(device, last)
+        if device.pending and not device.serial and (now := self.spot(device)):
+            return Outcome("unreachable", f"Switch şu an {now} adresinde duruyor, değişiklik kaydedilmedi",
+                           "Kayıp switch'i bul sayfasını açıp Bu adrese bağlan düğmesine basın.", backup=exp.backup if exp else "", error=last)
         return Outcome(
             "unreachable", f"{where} adresine bağlanılamadı, değişiklik kaydedilmedi",
             "Yeni ayar cihazda çalışıyor olabilir ama kalıcı değil. Cihazı kapatıp açarsanız eski ayarlarına döner."
@@ -440,6 +445,27 @@ class ChangeService:
                 self.devices.ensure_allowed(device.model_copy(update={"host": ip}))
                 device = device.model_copy(update={"pending": PendingIp(host=ip)})
             out = self._conclude(device, self._driver(device), None, 0)
+            self._outcomes[device.id] = out
+            return out
+
+    def found_at(self, device: Device, host: str) -> Outcome:
+        """Switch kabloda MAC'inden tanındı; bulunduğu adresten bağlanılır. Hiçbir komut gönderilmez."""
+        with self._busy(device):
+            device = self._fresh(device)
+            self.devices.ensure_allowed(device.model_copy(update={"host": host}))
+            self._expected.pop(device.id, None)
+            moved = device.model_copy(update={"pending": PendingIp(host=host)})
+            last: Optional[AppError] = None
+            for wait in (0, 1, 2):
+                time.sleep(wait)
+                try:
+                    out = self._verify(moved, self._driver(device), None, None)
+                    break
+                except AppError as e:
+                    last = e
+            else:
+                return Outcome("unreachable", f"{host} adresinden yanıt alınamadı", "Switch orada görünüyor ama oturum açılamadı.", error=last)
+            out.title, out.text = f"Switch bulundu, {host} adresinden bağlanıldı", "Başka bir IP istiyorsanız Genel sekmesinden ya da Modem ve IP düzeni sayfasından yeniden verin."
             self._outcomes[device.id] = out
             return out
 

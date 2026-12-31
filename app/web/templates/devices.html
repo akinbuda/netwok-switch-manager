@@ -7,6 +7,7 @@
   <div class="actions">
     {% if devices|length > 1 %}<button class="btn" id="try-all" type="button">Tümüne bağlan</button>{% endif %}
     {% if devices %}<a class="btn" href="/disa-aktar/envanter.xlsx">Envanter (Excel)</a><a class="btn" href="/disa-aktar/envanter.csv">Envanter (CSV)</a>{% endif %}
+    {% if devices %}<a class="btn" href="/bul">Kayıp switch'i bul</a>{% endif %}
     <a class="btn primary" href="/cihaz/yeni">Cihaz ekle</a>
   </div>
 </div>

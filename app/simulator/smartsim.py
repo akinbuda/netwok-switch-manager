@@ -51,6 +51,8 @@ class SmartSim(SimDevice):
         self.testing = 0
         self.asleep = ""
         """"slow_ip" bayrağı: yazılan adres yeniden başlayınca geçerli olur."""
+        self.fixed = "127.90.90.90"
+        """DHCP'deyken içinde kayıtlı duran sabit adres; DHCP kapanınca switch buna geçer."""
         self.size = (len(config.ports) + 7) // 8
 
     def at(self, tail: str) -> Oid:
@@ -92,7 +94,7 @@ class SmartSim(SimDevice):
             ip, pre = next(iter(next((v for v in c.svis.values() if v), ["0.0.0.0/0"]))).split("/")
             if self.asleep:
                 ip = self.asleep
-            for tail, v in zip(self.ip_tails, (enc_int(2 if c.lease else 1), s._tlv(0x40, socket.inet_aton("10.90.90.90" if c.lease else ip)), s._tlv(0x40, ((0xFFFFFFFF << 32 - int(pre)) & 0xFFFFFFFF).to_bytes(4)),
+            for tail, v in zip(self.ip_tails, (enc_int(2 if c.lease else 1), s._tlv(0x40, socket.inet_aton(self.fixed if c.lease else ip)), s._tlv(0x40, ((0xFFFFFFFF << 32 - int(pre)) & 0xFFFFFFFF).to_bytes(4)),
                                                  s._tlv(0x40, socket.inet_aton(c.gateway or "0.0.0.0")))):
                 out[(*self.root, *tail)] = v
             if self.ip_tails[0] == (2, 4, 0):
@@ -200,11 +202,16 @@ class SmartSim(SimDevice):
         ip, pre = (c.svis.get(vlan) or ["0.0.0.0/24"])[0].split("/")
         if what == 1:
             _need(v in (1, 2), WRONG_VALUE)
+            if v == 1 and c.lease:
+                c.svis[vlan] = [f"{self.fixed}/24"]
             c.lease = "" if v == 1 or "no_dhcp" in self.traits else f"127.0.210.{sum(map(ord, self.title)) % 200 + 10}"
             if v == 2:
                 c.svis[vlan] = [f"{c.lease}/24"] if c.lease else []
             return
-        _need(not c.lease and isinstance(v, str), WRONG_VALUE)
+        _need(isinstance(v, str) and not (c.lease and "dhcp_locks_ip" in self.traits), WRONG_VALUE)
+        if c.lease and what in (2, 3):
+            self.fixed = v if what == 2 else self.fixed
+            return
         if what == 2 and "slow_ip" in self.traits:
             self.asleep = v
         elif what == 2:

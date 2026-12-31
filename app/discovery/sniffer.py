@@ -5,6 +5,7 @@ import socket
 import sys
 import threading
 import time
+from ipaddress import IPv4Address
 from typing import Any, Callable, Optional, Sequence
 
 from ..core.errors import AppError, NpcapMissing
@@ -147,22 +148,36 @@ class Tap:
 
 def ask_arp(adapter: Adapter, ips: Sequence[str], wait: float = 1.5) -> dict[str, str]:
     """IP -> MAC. Bilgisayarın adresi o ağda olmasa da aynı kablodaki cihaz yanıt verir; hiçbir ayar değişmez."""
+    return dict(who_has(adapter, ips, wait))
+
+
+def who_has(adapter: Adapter, ips: Sequence[str], wait: float = 1.5) -> list[tuple[str, str]]:
+    """(IP, MAC) çiftleri; bir adresi iki cihaz kullanıyorsa ikisi de gelir."""
     iface = _iface(adapter)
     from scapy.config import conf
     from scapy.packet import Raw
 
-    mac, got = bytes.fromhex(adapter.mac.replace(":", "")), {}
+    mac, wanted, got = bytes.fromhex(adapter.mac.replace(":", "")), set(ips), dict[tuple[str, str], None]()
     sock = conf.L2socket(iface=iface, filter="arp", promisc=False)
-    try:
-        for ip in ips:  # gönderen adresi 0.0.0.0: kimsenin ARP tablosu değişmez
-            sock.send(Raw(b"\xff" * 6 + mac + b"\x08\x06\0\x01\x08\0\x06\x04\0\x01" + mac + bytes(10) + socket.inet_aton(ip) + bytes(18)))
-        end = time.monotonic() + wait
+
+    def collect(seconds: float) -> None:
+        end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0:
             if not type(sock).select([sock], left):
                 continue
             data = sock.recv_raw()[1]
             if data and len(data) >= 42 and data[12:14] == b"\x08\x06" and data[20:22] == b"\0\x02" and data[32:38] == mac:
-                got[socket.inet_ntoa(data[28:32])] = mac_text(data[22:28])
+                ip = socket.inet_ntoa(data[28:32])
+                if ip in wanted:
+                    got[ip, mac_text(data[22:28])] = None
+    try:
+        for n, ip in enumerate(ips, 1):
+            # Bilgisayarın o ağda adresi varsa o yazılır, yoksa 0.0.0.0: kimsenin ARP tablosu yanlış değişmez.
+            me = next((i.ip.packed for i in adapter.real_ips if IPv4Address(ip) in i.network), bytes(4))
+            sock.send(Raw(b"\xff" * 6 + mac + b"\x08\x06\0\x01\x08\0\x06\x04\0\x01" + mac + me + bytes(6) + socket.inet_aton(ip) + bytes(18)))
+            if n % 64 == 0:
+                collect(0.03)  # ağı ve tamponu boğmadan
+        collect(wait)
     finally:
         sock.close()
-    return {ip: m for ip, m in got.items() if ip in ips}
+    return list(got)

@@ -12,7 +12,7 @@ import threading
 import time
 from dataclasses import replace
 from ipaddress import IPv4Interface
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from ..core.errors import AppError
 from ..core.models import Device
@@ -196,6 +196,7 @@ class SimLab:
         self.servers = [*self.net.values(), *self.consoles.values()]
         self._joined: list[str] = []
         self.modem_wait = 0.5
+        self.fleet: list[SimDevice] = []
 
     @staticmethod
     def _serve(dev: SimDevice, protocol: str) -> SimServer:
@@ -235,10 +236,17 @@ class SimLab:
         self._tap = SimTap(adapter, on_frame, self.loopy)
         return self._tap
 
+    def who_has(self, adapter: Adapter, ips: Sequence[str]) -> list[tuple[str, str]]:
+        from .netview import base_mac
+
+        time.sleep(self.modem_wait)
+        return [(ip, str(base_mac(d))) for ip in ips for d in self.fleet if ip in d.running.addresses]
+
     def join_fleet(self, devices: list[SimDevice]) -> None:
         """Listede olmayan switch'i ağ haritasında görünsün diye filodaki bir switch'e takar."""
         from .fleet import Wire
 
+        self.fleet = devices
         far = next(d for d in devices if d.kind == "cisco_ios")
         port = next(p for p in far.running.ports.values() if not p.link)
         port.link = True

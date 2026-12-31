@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Kayıp switch'i bul · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Kayıp switch'i bul</h1>
+<p class="quiet">IP değişikliğinden sonra ulaşamadığınız switch'i MAC adresinden tanıyıp şu anki IP'sini bulur. Bilgisayarı ağ kablosuyla o switch'e takın. Arama hiçbir ayarı değiştirmez.</p>
+{% if not npcap %}<div class="notice warn"><strong>Bu arama için Npcap gerekli</strong><p>npcap.com adresinden kurup programı yeniden açın. Npcap olmadan <a href="/ilk-kurulum">İlk kurulum</a> sayfasındaki "Fabrika adreslerini tara" düğmesini deneyin.</p></div>{% endif %}
+<div id="lost" aria-live="polite">{% include "_lost.html" %}</div>
+<section class="block"><h2>Bulunamazsa</h2>
+  <ol class="how">
+    <li>Switch'in elektriğini kesip 10 saniye bekleyin ve yeniden verin. Kaydedilmemiş IP değişikliği silinir, switch eski ayarıyla açılır.</li>
+    <li>Bilgisayarı doğrudan o switch'e takın. Birden çok kayıp switch varsa teker teker deneyin.</li>
+    <li>Açılması için 2 dakika bekleyip yeniden arayın.</li>
+    <li>Yine çıkmazsa son çare fabrika ayarına döndürmektir. VLAN dahil bütün ayarlar silinir, önce programdaki yedeğine bakın.</li>
+  </ol></section>
+{% endblock %}

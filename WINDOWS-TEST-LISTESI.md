@@ -154,6 +154,7 @@ Her marka için ayrı doldurun. Marka/model/yazılım: ______________________
 | 7.57 | Paketleri kaydedip dosyayı Wireshark ile açın | Dosya hatasız açılır | |
 | 7.58 | D-Link Smart switch'i Modem bul sayfasından modemin ağına alın | Yeni adresle bağlanır; olmazsa hatada model bilgisi yazar | | |
 | 7.59 | Loop varken Şifresiz loop kontrolünü başlatın, Görev Yöneticisi'ni açın | Sonuç birkaç saniyede çıkar, programın işlemci kullanımı düşük kalır, pencere takılmaz | | |
+| 7.60 | Ulaşılamayan switch için Kayıp switch'i bul, Ara, Bu adrese bağlan | Şu anki IP'si yazar, cihaz sayfası o adresle açılır | | |
 
 ## 8. Paylaşılacak cihaz çıktıları
 

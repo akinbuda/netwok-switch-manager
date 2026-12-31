@@ -18,6 +18,7 @@
 <div class="notice warn"><strong>Switch adresini DHCP'den alacak, yeni adresi henüz bulunamadı</strong>
   <p>Kalıcı kaydetme kapalı. Switch'i kapatıp açarsanız eski IP'sine döner.</p>
   <p class="actions"><button class="btn primary" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">Yeniden ara</span><span class="busy">Aranıyor…</span></button>
+    <a class="btn" href="/bul">Switch'i kabloda bul</a>
     <button class="btn" hx-post="/cihaz/{{ d.id }}/birak" hx-target="#device-body" hx-disabled-elt="this" hx-confirm="Cihazı kapatıp açtınız mı? Cihaz eski ayarlarıyla açıldıktan sonra devam edin.">Cihazı yeniden başlattım, eski adrese dön</button></p>
   <form class="inline" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="find button"><label>Yeni adresi biliyorsanız<input name="ip" class="mono" required placeholder="192.168.1.57"></label><button class="btn">Bağlan</button></form>
   <p class="quiet">Ağda DHCP sunucusu yoksa <a href="/ilk-kurulum">İlk kurulum</a> sayfasındaki "DHCP ile IP ver" ile adres verip buraya yazın.</p></div>
@@ -26,6 +27,7 @@
   <p>Cihaza yeni IP adresi gönderildi ama o adresten bağlanılamadı. Kalıcı kaydetme kapalı.</p>
   <p class="actions">
     <button class="btn primary" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">Yeni adresten tekrar dene</span><span class="busy">Deneniyor…</span></button>
+    <a class="btn" href="/bul">Switch'i kabloda bul</a>
     <button class="btn" hx-post="/cihaz/{{ d.id }}/birak" hx-target="#device-body" hx-disabled-elt="this" hx-confirm="Cihazı kapatıp açtınız mı? Cihaz eski ayarlarıyla açıldıktan sonra devam edin.">Cihazı yeniden başlattım, eski adrese dön</button>
   </p></div>
 {% elif d.unsaved and not draft %}

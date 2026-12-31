@@ -1,6 +1,6 @@
 <div {% if search.running %}hx-get="/modem/durum" hx-trigger="load delay:700ms" hx-target="#modems"{% endif %}>
 {% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
-{% if leftovers %}<div class="notice warn"><strong>Bilgisayarda geçici ağ ayarı var</strong><p>{{ leftovers|join(', ') }}</p><p>İşiniz bitince kaldırın. Program kapanırken de kaldırılır.</p><p class="actions"><button type="button" class="btn" hx-post="/modem/temizle" hx-target="#modems" hx-disabled-elt="this">Geçici ayarları kaldır</button></p></div>{% endif %}
+{% if leftovers %}<div class="notice warn"><strong>Bilgisayarda geçici ağ ayarı var</strong><p>{{ leftovers|join(', ') }}</p><p>Program kapanırken de kaldırılır. Bu ağa aldığınız switch'lere sonra ulaşmak için bilgisayarın aynı modemden IP alması gerekir; yoksa switch'ler kaybolmuş gibi görünür.</p><p class="actions"><button type="button" class="btn" hx-post="/modem/temizle" hx-target="#modems" hx-disabled-elt="this">Geçici ayarları kaldır</button></p></div>{% endif %}
 {% if search.running %}<p class="live" role="status">{{ search.step }}…</p>
 {% else %}
 <p class="actions"><button type="button" class="btn{{ '' if search.found else ' primary' }}" hx-post="/modem/ara" hx-target="#modems" hx-disabled-elt="this">{{ 'Yeniden ara' if search.found is not none else 'Modemleri ara' }}</button></p>

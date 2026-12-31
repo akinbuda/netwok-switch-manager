@@ -5,15 +5,16 @@ Simülasyon aynı arayüzü sahte bir laboratuvarla uygular (app/simulator/netla
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from ipaddress import IPv4Address, IPv4Interface
 from pathlib import Path
-from typing import Callable, Optional, Protocol
+from typing import Callable, Optional, Protocol, Sequence
 
 from ..core.errors import AppError, NeedsAdmin, NetworkToolError
 from ..core.models import Device
 from ..discovery.factory_ips import FactoryIp, Found, groups, helper_ip, overlaps, probe
 from ..discovery.frames import Heard
-from ..discovery.sniffer import Capture, Tap
+from ..discovery.sniffer import Capture, Tap, who_has
 from ..platform_win.adapters import Adapter, ComPort, list_adapters, list_com_ports
 from ..platform_win.checks import has_npcap, is_admin
 from ..platform_win.temp_net import TempNet
@@ -54,6 +55,8 @@ class Lab(Protocol):
     def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
             on_flood: Optional[Callable[[float, float], None]] = None) -> LoopTap: ...
     def modems(self, progress: Callable[[str], None]) -> list[Modem]: ...
+    def who_has(self, adapter: Adapter, ips: Sequence[str]) -> list[tuple[str, str]]:
+        """Bu adresler kimde? (IP, MAC); bilgisayarın o ağda adresi olması gerekmez."""
     def in_reach(self, net: IPv4Interface) -> bool:
         """Bilgisayarın kablolu kartlarından birinin bu ağda adresi var mı?"""
     def scan(self, adapter: Adapter, progress: Callable[[str], None]) -> tuple[list[Found], list[str]]: ...
@@ -96,6 +99,17 @@ class WindowsLab:
     def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
             on_flood: Optional[Callable[[float, float], None]] = None) -> LoopTap:
         return Tap(adapter, on_frame, every, on_flood)
+
+    def who_has(self, adapter: Adapter, ips: Sequence[str]) -> list[tuple[str, str]]:
+        got = who_has(adapter, ips)
+        # Fabrika adresindeki bazı switch'ler 0.0.0.0'dan soranı yanıtlamaz; onlara o ağdan bir adresle yeniden sorulur.
+        helpers = [helper_ip([f.ip for f in items]) for items in groups().values()]
+        away = [h for h in helpers if not any(h.network.overlaps(i.network) for i in adapter.ips) and not any(IPv4Address(ip) in h.network for ip, _ in got)]
+        for h in away:
+            asked = [ip for ip in ips if IPv4Address(ip) in h.network and any(f.ip == ip for x in groups().values() for f in x)]
+            if asked:
+                got += who_has(replace(adapter, ips=[h]), asked, 0.4)
+        return got
 
     def modems(self, progress: Callable[[str], None]) -> list[Modem]:
         return modems.search(self.adapters(), progress, arp=self.blocked("listen") is None)

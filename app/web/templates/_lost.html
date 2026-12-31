@@ -1,0 +1,15 @@
+<div {% if hunt and hunt.running %}hx-get="/bul/durum" hx-trigger="load delay:1s" hx-target="#lost"{% endif %}>
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+<p class="actions"><button type="button" class="btn primary" hx-post="/bul" hx-target="#lost" {% if hunt and hunt.running %}disabled{% endif %}>{{ 'Yeniden ara' if hunt else 'Ara' }}</button>{% if hunt and hunt.running %}<span class="live">{{ hunt.note }}</span>{% endif %}</p>
+{% if hunt and not hunt.running and not hunt.error %}
+{% if hunt.seen %}<table class="list"><thead><tr><th>Switch</th><th>Kayıtlı IP</th><th>Şu anki IP</th><th></th></tr></thead><tbody>
+{% for s in hunt.seen %}{% set d = now.get(s.device.id, s.device) %}<tr><td>{{ d.name }}<br><span class="mono quiet">{{ s.mac }}</span></td><td class="mono">{{ d.host }}</td>
+  <td><strong class="mono">{{ s.ip }}</strong>{% if s.factory %}<br><span class="quiet">Fabrika adresi</span>{% endif %}</td>
+  <td>{% if s.shared %}<span>Bu adreste iki cihaz var. Birinin ağ kablosunu çıkarıp yeniden arayın.</span>{% elif s.ip == d.host and s.reachable and not d.pending %}<a class="btn" href="/cihaz/{{ d.id }}">Cihaz sayfasını aç</a>
+  {% else %}<button type="button" class="btn primary" hx-post="/bul/baglan" hx-vals='{{ {"cihaz": d.id}|tojson }}' hx-target="#lost" hx-disabled-elt="this"><span class="idle">Bu adrese bağlan</span><span class="busy">Bağlanıyor…</span></button>{% if not s.reachable %}<br><span class="quiet">Bilgisayara bu ağdan geçici bir adres eklenir.</span>{% endif %}{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% for ip, mac in hunt.strangers %}<div class="notice warn"><strong>{{ ip }} adresinde listeden tanınmayan bir cihaz var</strong><p>{{ vendor_of(mac) or 'Üretici bilinmiyor' }}, MAC {{ mac }}. Bu bir fabrika adresidir; modem ya da sıfırlanmış bir switch olabilir.</p></div>{% endfor %}
+{% if hunt.missing %}<div class="notice bad"><strong>Kabloda bulunamadı: {{ hunt.missing|map(attribute='name')|join(', ') }}</strong><p>Aşağıdaki adımları uygulayıp yeniden arayın.</p></div>{% endif %}
+{% if hunt.unknown %}<p class="quiet">MAC adresi hiç okunmadığı için tanınamayanlar: {{ hunt.unknown|map(attribute='name')|join(', ') }}</p>{% endif %}
+{% endif %}
+</div>

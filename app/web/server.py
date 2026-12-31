@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import secrets
+from ipaddress import IPv4Address
 from typing import Any, Callable, Optional
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
@@ -43,6 +44,7 @@ from . import inventory as inventory_pages
 from . import replace as replace_pages
 from . import modems as modem_pages
 from . import packets as packet_pages
+from . import lost as lost_pages
 from . import quickloop as loop_pages
 from . import scan as scan_pages
 from . import setup as setup_pages
@@ -106,7 +108,14 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
         good = sum(d.status is Status.CONNECTED for d in ds)
         return {"all": len(ds), "connected": good, "unsaved": sum(d.unsaved for d in ds), "problem": sum(d.status not in (Status.CONNECTED, Status.UNKNOWN) for d in ds)}
 
-    templates.env.globals.update(app_state=app.state, settings=settings, counts=counts, state_of=lambda i: service.live(i).state, loop_of=lambda i: app.state.loop_of(i), version=__version__, stamp=stamp)
+    def away(host: str) -> bool:
+        """Bilgisayarın bu adresin ağında hiç adresi yok."""
+        try:
+            return not changes._local_network_has(IPv4Address(host))
+        except ValueError:
+            return False
+
+    templates.env.globals.update(away=away, app_state=app.state, settings=settings, counts=counts, state_of=lambda i: service.live(i).state, loop_of=lambda i: app.state.loop_of(i), version=__version__, stamp=stamp)
     templates.env.filters["faces"] = faces
     templates.env.filters["mask"] = redact
     templates.env.filters["portspan"] = manage_pages.span
@@ -534,6 +543,7 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
     loop_pages.register(app, page, lab, snmp, lambda: [d.host for d in service.store.list() if not d.serial])
     packet_pages.register(app, page, lab, service)
     modem_pages.register(app, page, explain, changes, lab, app.state.bulk)
+    lost_pages.register(app, page, need, changes, lab, lambda: [m.ip for m in app.state.modem_search.found or []])
     app.state.inventory = inventory_pages.register(app, page, simulation, sim_servers)
     replace_pages.register(app, page, changes)
     scan_pages.register(app, page, service, changes, snmp, sim_servers, [lab.loopy] if hasattr(lab, "loopy") else [])

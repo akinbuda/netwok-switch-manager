@@ -296,6 +296,7 @@ def _is_mask(v: Any) -> bool:
     return n > 0 and (~n & 0xFFFFFFFF) & ((~n & 0xFFFFFFFF) + 1) == 0
 
 
+DHCP_FIRST = "switch adresini DHCP'den alıyor ve sabit adresi önceden kabul etmiyor. DHCP kapatılsa fabrika adresine dönüp kaybolabilirdi, bu yüzden dokunulmadı. Modemin ayarlarından bu switch'in MAC adresine sabit IP ayırın ya da web arayüzünden (System, IP) değiştirin"
 NO_IP = "bu modelin yazılımında IP ayarı SNMP'de bulunamadı, web arayüzünden (System, IP) değiştirin"
 
 
@@ -420,25 +421,30 @@ class Smart(Common):
             self.c.set("yönetim adresi", (where[0], enc_int(2)), tries=2)
 
     def ip_static(self, ip: str, prefix: int, gateway: str) -> None:
-        """Hepsi tek istekte: yarım kalan bir adres değişikliği switch'i ulaşılmaz bırakır."""
+        """Hepsi tek istekte: yarım kalan bir adres değişikliği switch'i ulaşılmaz bırakır.
+
+        DHCP kapanınca switch, içinde kayıtlı sabit adrese geçer; o adres fabrika adresi (10.90.90.90) olabilir.
+        Bu yüzden önce yeni adres yazılıp geri okunur, DHCP ancak ondan sonra kapatılır.
+        """
         where, mode, _ = self._ip_home()
         mask = (0xFFFFFFFF << 32 - prefix & 0xFFFFFFFF).to_bytes(4)
-        manual = [(where[0], enc_int(1))] if mode != 1 else []
         address = [(where[1], enc_ip(socket.inet_aton(ip))), (where[2], enc_ip(mask))]
         hop = [(where[3], enc_ip(socket.inet_aton(gateway)))] if gateway else []
         try:
-            self.c.set("yönetim adresi", *manual, *address, *hop, tries=2)
-        except SetRefused as e:
-            if e.code in READ_ONLY or not (manual or hop):
-                raise
-            if manual:  # bazı sürümler önce elle moda geçilmesini ister
-                self.c.set("yönetim adresi", *manual, tries=2)
             try:
                 self.c.set("yönetim adresi", *address, *hop, tries=2)
-            except SetRefused:
-                if not hop:
+            except SetRefused as e:
+                if e.code in READ_ONLY or not hop:
                     raise
                 self.c.set("yönetim adresi", *address, tries=2)  # geçit eksik kalırsa doğrulama bunu bildirir
+        except SetRefused as e:
+            if mode == 1 or e.code in READ_ONLY:
+                raise
+            raise Wrong(DHCP_FIRST) from e
+        if mode != 1:
+            if self.c.get(*where[:3]) != [mode, ip, socket.inet_ntoa(mask)]:
+                raise Wrong(DHCP_FIRST)
+            self.c.set("yönetim adresi", (where[0], enc_int(1)), tries=2)
 
     def _loop(self, ports: set[int]) -> list[str]:
         on = self._flag("17.1.0")

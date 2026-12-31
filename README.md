@@ -1,6 +1,6 @@
 # Switch Aracı
 
-Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.1.
+Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.2.
 
 - [Programı çalıştırma](#programı-çalıştırma)
 - [.exe paketini üretme](#exe-paketini-üretme)
@@ -12,7 +12,7 @@
 
 Gerekenler: 64-bit Windows 10 veya 11. Python gerekmez.
 
-1. `SwitchAraci-2.6.1.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
+1. `SwitchAraci-2.6.2.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
    *Özellikler > Engellemeyi Kaldır > Tamam*. Bunu atlarsanız Windows paketteki dosyaları engelleyebilir ve program
    kendi penceresi yerine tarayıcıda açılır.
 2. ZIP'in **tamamını** bir klasöre çıkarın. `SwitchAraci.exe` tek başına çalışmaz, yanındaki `_internal` klasörü gerekir.
@@ -34,7 +34,7 @@ Program imzalı olmadığı için ilk açılışta Windows SmartScreen uyarabili
 ## .exe paketini üretme
 
 Windows'ta, [Python 3.13 64-bit](https://www.python.org/downloads/) kuruluyken **`paketle.bat`** dosyasına çift tıklayın.
-Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.1.zip` dosyasını hazırlar.
+Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.2.zip` dosyasını hazırlar.
 İlk seferde internet gerekir. PyInstaller başka işletim sisteminden Windows paketi üretemez.
 
 Denetim, paketin içinden gerçekten çalıştırarak şunlara bakar: Paramiko 3.5.1, bütün YAML profilleri, sahte cihazlara SSH ve
@@ -211,6 +211,15 @@ Modem başka bir IP bloğunda olsa da bulunur. Başka VLAN'daki modem görünmez
 
 İsterseniz hepsini DHCP'ye de çevirebilirsiniz. Tek switch için: cihaz sayfası > *Temel ayarlar* > *Yönetim IP adresi* > *Modemden otomatik alsın (DHCP)*. Program switch'i yeni adresinde MAC'inden bulur.
 D-Link DGS-1210, DES-1210 ve DGS-1500 Smart modellerde IP ayarı SNMP ile yapılır. Adresin yeri modelde doğrulanamazsa hiçbir şey yazılmaz ve web arayüzüne yönlendirilirsiniz. Hata mesajındaki model bilgisini gönderirseniz o sürüm eklenebilir. Bazı sürümler yeni adrese ancak kaydedip yeniden başlatınca geçer; program bunu söyler. DGS-1100'de IP yalnızca web arayüzünden değişir.
+
+### Switch'e ne eski ne yeni IP ile ulaşılamıyorsa
+
+1. Bilgisayarı ağ kablosuyla o switch'e takın. *Cihazlar* sayfasında **Kayıp switch'i bul** düğmesine, sonra **Ara**'ya basın (Npcap gerekir).
+2. Program switch'i MAC adresinden tanır ve şu anki IP'sini yazar. **Bu adrese bağlan** düğmesi gerekirse bilgisayara geçici adres ekler ve switch'i açar.
+3. Bulunamazsa switch'in elektriğini kesip 10 saniye sonra verin, 2 dakika bekleyip yeniden arayın. Kaydedilmemiş IP değişikliği böyle silinir.
+
+En sık neden bilgisayardır: programın eklediği geçici adres, program kapanırken silinir. Switch'ler modemin ağına geçtiyse bilgisayarın da aynı modemden IP alması gerekir.
+Adresini DHCP'den alan D-Link Smart switch'lerde sabit adres önce yazılıp geri okunur, DHCP ancak ondan sonra kapatılır. Switch bunu kabul etmezse ayara dokunulmaz.
 
 ## Paket izleme
 

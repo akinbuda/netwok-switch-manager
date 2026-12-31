@@ -15,12 +15,9 @@
     {% if port.special %}<div><dt>Özel ayar</dt><dd class="mono">{{ port.special }}</dd></div>{% endif %}
     {% if port.secure is not none %}<div><dt>Port güvenliği</dt><dd>En çok {{ port.secure }} cihaz<small>Başka cihaz takılırsa engellenir.</small></dd></div>{% endif %}
     <div><dt>Bildirim</dt><dd>{{ 'Kopunca haber verilir' if watched else 'İzlenmiyor' }}{% if watched and not settings['notify'] %}<small>Bildirimler kapalı, <a href="/ayarlar">Ayarlar</a> sayfasından açılır.</small>{% endif %}</dd></div>
-    <div><dt>Takılı cihaz</dt><dd>{% for n in near %}{% if n.ip in hosts %}<a href="/cihaz/{{ hosts[n.ip].id }}">{{ n.name }}</a>{% else %}{{ 'Bilgisayar veya uç cihaz' if n.endpoint else n.name }}{% endif %}<small>{{ 'Karşı port ' ~ n.remote_port if n.remote_port }} {{ n.model }} {{ n.ip }}</small>{% endfor %}
-      {% for m, v in macs %}<span class="mac"><span class="mono">{{ m.mac }}</span>{% if v %} {{ v }}{% endif %}{% if m.vlan %} <em>VLAN {{ m.vlan }}</em>{% endif %}</span>{% endfor %}
-      {% if mac_count > macs|length %}<small>ve {{ mac_count - macs|length }} adres daha</small>{% endif %}
-      {% if not near and not macs %}{{ 'Okunuyor…' if loading else 'Görünen cihaz yok' }}{% endif %}</dd></div>
     <div><dt>Hatalar</dt><dd>{% if errs and errs.total %}<span class="poe fault">{{ errs.total }} hata</span><small>{% for k, v in (('CRC', errs.crc), ('Gelen', errs.rx), ('Giden', errs.tx), ('Atılan', errs.drops)) if v %}{{ k }} {{ v }}. {% endfor %}Kabloyu ve konnektörü kontrol edin.</small>{% elif errs %}Hata yok{% else %}{{ 'Okunuyor…' if loading else 'Okunamadı' }}{% endif %}</dd></div>
   </dl>
+  <div class="who" id="port-who" data-macs="{{ 'çok' if all_macs|length > 6 else all_macs|map(attribute='mac')|sort|join(' ') }}{% for n in near %} {{ n.name }}{% endfor %}"{% if not loading %} hx-get="/cihaz/{{ d.id }}/port/takili" hx-vals='{{ {"ad": port.name}|tojson }}' hx-trigger="load"{% endif %}><h3>Takılı cihaz</h3><p class="quiet">{{ 'Okunuyor…' if loading or near or all_macs else 'Görünen cihaz yok' }}</p></div>
   <div class="actions" hx-sync="this:queue all">
     <button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/port" hx-vals='{{ {"ad": port.name, "yenile": "1"}|tojson }}' hx-target="#port-info" hx-disabled-elt="this"><span class="idle">{{ 'Okunuyor…' if loading else 'Yenile' }}</span><span class="busy">Okunuyor…</span></button>
     {% if not d.serial %}<button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/izle" hx-vals='{{ {"ad": port.name}|tojson }}' hx-target="#port-info">{{ 'İzlemeyi bırak' if watched else 'Bu portu izle' }}</button>{% endif %}

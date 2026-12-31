@@ -56,11 +56,11 @@ def test_card_opens_instantly_then_fills(web):  # noqa: F811
     page = web.get(f"/cihaz/{i}").text
     assert "Bir porta tıklayın" in page and "poe-delivering" in page and "4 / 382 W" in page
     first = web.get(f"/cihaz/{i}/port?ad=4").text
-    assert "4,1 W" in first and 'hx-trigger="load"' in first
+    assert "4,1 W" in first and 'hx-sync="#port-info:replace"' in first
     full = web.post(f"/cihaz/{i}/port", data={"ad": "4"}).text
-    assert "44:19:b6" in full and "VLAN 20" in full and "hata" in full and 'hx-trigger="load"' not in full
+    assert "44:19:b6" in full and "etiketsiz 20" in full and "hata" in full and 'hx-sync="#port-info:replace"' not in full
     sim.history.clear()
     other = web.get(f"/cihaz/{i}/port?ad=5").text  # aynı okuma diğer portlara da yeter
-    assert "Kapatılmış" in other and 'hx-trigger="load"' not in other and not sim.history
+    assert "Kapatılmış" in other and 'hx-sync="#port-info:replace"' not in other and not sim.history
     assert "PoE&#39;yi kapatmayı hazırla" in full or "PoE'yi kapatmayı hazırla" in full
     assert web.get(f"/cihaz/{i}/port?ad=<b>").text == ""

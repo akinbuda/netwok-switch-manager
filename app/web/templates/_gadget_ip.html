@@ -1,0 +1,25 @@
+<div class="gadget-ip" {% if job and job.busy %}hx-get="/takili-ip?mac={{ mac|urlencode }}" hx-trigger="load delay:1s" hx-target="closest .gadget-slot"{% endif %}>
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if job and job.stage != 'ready' %}
+<div class="notice {{ {'ok': 'ok', 'failed': 'bad', 'running': ''}.get(job.stage, 'warn') }}" role="status"><strong>{{ {'running': 'Yazılıyor ve yeni adreste aranıyor…', 'ok': 'IP adresi değişti', 'failed': 'IP adresi değişmedi', 'reboot': 'Cihaz yeniden başlamalı', 'unsure': 'Sonuç doğrulanamadı'}[job.stage] }}</strong>{% if job.text %}<p>{{ job.text }}</p>{% endif %}
+  {% if job.stage == 'reboot' %}<p class="actions"><button type="button" class="btn primary" hx-post="/takili-ip/yeniden-baslat" hx-vals='{{ {"mac": mac, "job": job.id}|tojson }}' hx-target="closest .gadget-slot">Cihazı yeniden başlat</button></p>
+  {% elif job.stage != 'running' %}<p class="actions"><button type="button" class="btn" hx-get="/takili-ip?yeni=1&amp;mac={{ mac|urlencode }}" hx-target="closest .gadget-slot">Yeni değişiklik</button></p>{% endif %}</div>
+{% elif job %}
+<h4>Onaylayın</h4>
+<table class="list compact"><tbody><tr><th>Cihaz</th><td>{{ [job.who.brand, job.who.model]|select|join(' ') }} <span class="mono">{{ job.mac }}</span></td></tr><tr><th>Şu an</th><td class="mono">{{ job.now.text }}</td></tr>
+  <tr><th>Yeni</th><td><strong class="mono">{{ 'DHCP, adresi modem verecek' if job.new.dhcp else job.new.text }}</strong></td></tr><tr><th>Yöntem</th><td>{{ job.way.name }}</td></tr></tbody></table>
+{% for w in job.warnings %}<p class="caution">{{ w }}</p>{% endfor %}
+<p class="actions"><button type="button" class="btn primary" hx-post="/takili-ip/uygula" hx-vals='{{ {"mac": mac, "job": job.id}|tojson }}' hx-target="closest .gadget-slot" hx-disabled-elt="this">IP adresini değiştir</button>
+  <button type="button" class="btn" hx-get="/takili-ip?yeni=1&amp;mac={{ mac|urlencode }}" hx-target="closest .gadget-slot">Vazgeç</button></p>
+{% elif not closed and i %}{% set t = typed or {} %}
+<form class="inline" hx-post="/takili-ip" hx-target="closest .gadget-slot" hx-disabled-elt="find button"><input type="hidden" name="mac" value="{{ mac }}">
+  <label>Adres<select name="nasil"><option value="sabit">Sabit IP</option><option value="dhcp" {{ 'selected' if t.nasil == 'dhcp' }}>DHCP (modem versin)</option></select></label>
+  <label>Yeni IP<input name="ip" class="mono" value="{{ t.ip or i.ip }}"></label>
+  <label>Maske (/)<input name="maske" class="mono" size="3" value="{{ t.maske or 24 }}"></label>
+  <label>Ağ geçidi<input name="gecit" class="mono" placeholder="Boşsa değişmez" value="{{ t.gecit or '' }}"></label>
+  <label>Cihazın kullanıcı adı<input name="kullanici" autocomplete="off" value="{{ t.kullanici or 'admin' }}"></label>
+  <label>Cihazın şifresi<input name="sifre" type="password" autocomplete="off" required></label>
+  <button class="btn primary"><span class="idle">Kontrol et</span><span class="busy">Cihaza bağlanıyor…</span></button></form>
+<p class="quiet">Kameranın kendi web sayfasına girdiğiniz kullanıcı ve şifre. Şifre saklanmaz. Bu adımda ayar değişmez.</p>
+{% endif %}
+</div>

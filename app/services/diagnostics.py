@@ -136,6 +136,10 @@ class DiagService:
         at, d = self._ports.get(device_id, (0.0, None))
         return d if d and time.monotonic() - at < max_age else None
 
+    def arp(self) -> dict[str, str]:
+        """Switch'lerin son okumalarda bildirdiği IP -> MAC."""
+        return {ip: mac for d in [*self._diag.values(), *(d for _, d in self._ports.values())] for ip, mac in d.arp.items()}
+
     def store_ports(self, device_id: str, d: Diag) -> None:
         """Canlı izlemenin okuduğu tablolar; port kartı bunları kullanır."""
         self._ports[device_id] = (time.monotonic(), d)

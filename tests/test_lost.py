@@ -85,6 +85,9 @@ def test_lost_switch_is_found_and_opened(two):  # noqa: F811
     until(lambda: not finder.last.running)
     t = web.get("/bul/durum").text
     assert "127.90.90.90" in t and "Bu adrese bağlan" in t, t
+    web.svc.creds.set(i, "yanlis")
+    assert "yanıt alınamadı" in web.post("/bul/baglan", data={"cihaz": i}).text
+    web.svc.creds.set(i, sim.password)
     r = web.post("/bul/baglan", data={"cihaz": i})
     assert r.status_code == 204, r.text
     d = web.svc.store.get(i)

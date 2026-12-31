@@ -250,8 +250,10 @@ async function live() {
     const next = $('#live-card .port-card', doc), cur = $('.port-card');
     if (next && cur && cur.dataset.card === next.dataset.card && !cur.hasAttribute('hx-post')) {
       for (const part of ['.badge', '.port-facts']) { const a = $(part, cur), b = $(part, next); if (a && b && a.outerHTML !== b.outerHTML) a.replaceWith(document.adoptNode(b)); }
-      const a = $('.actions', cur), b = $('.actions', next);  // düğmeye basılırken altından çekilmesin
-      if (a && b && a.innerText !== b.innerText && !a.contains(document.activeElement)) { a.replaceWith(document.adoptNode(b)); htmx.process($('.port-card .actions')); }
+      const w = $('#port-who', cur), x = $('#port-who', next);
+      if (w && x && w.dataset.macs !== x.dataset.macs) { w.replaceWith(document.adoptNode(x)); htmx.process($('#port-who')); }  // takılan cihaz değişti
+      const a = $(':scope > .actions', cur), b = $(':scope > .actions', next);  // düğmeye basılırken altından çekilmesin
+      if (a && b && a.innerText !== b.innerText && !a.contains(document.activeElement)) { a.replaceWith(document.adoptNode(b)); htmx.process($('.port-card > .actions')); }
     }
   } catch { /* uygulama kapanıyor olabilir; diğer istekler zaten uyarır */ } finally { liveBusy = false; }
 }

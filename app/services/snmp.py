@@ -148,6 +148,8 @@ BASE_PORT_IF = oid("1.3.6.1.2.1.17.1.4.1.2")
 BRIDGE_MAC, BRIDGE_PORTS = oid("1.3.6.1.2.1.17.1.1.0"), oid("1.3.6.1.2.1.17.1.2.0")
 FDB, QFDB = oid("1.3.6.1.2.1.17.4.3.1.2"), oid("1.3.6.1.2.1.17.7.1.2.2.1.2")
 LLDP, LLDP_LOC, LLDP_MAN = oid("1.0.8802.1.1.2.1.4.1.1"), oid("1.0.8802.1.1.2.1.3.7.1.3"), oid("1.0.8802.1.1.2.1.4.2.1.3")
+HR_DEVICE, HR_PRINTER = oid("1.3.6.1.2.1.25.3.2.1"), oid("1.3.6.1.2.1.25.3.1.5")
+"""HOST-RESOURCES-MIB: 2. sütun cihaz türü, 3. sütun açıklaması."""
 ENTERPRISES = {11: "hp_procurve", 25506: "hp_comware", 2011: "huawei", 171: "dlink", 3320: "bdcom", 9: "cisco_ios", 2636: "juniper", 14988: "mikrotik",
                4881: "ruijie", 11863: "tplink", 674: "dell_os6", 1916: "extreme_exos", 890: "zyxel", 41112: "ubiquiti_edgeswitch", 4413: "ubiquiti_edgeswitch",
                47196: "aruba_aoscx"}
@@ -265,6 +267,20 @@ class Snmp:
                 d.neighbors = [Neighbor(port=nice(loc.get(k[1]) or ifs.get(k[1], str(k[1]))), name=r.get(9) or r.get(5, ""), remote_port=r.get(7, ""), model=r.get(10, "")[:90],
                                         ip=man.get(k, "")) for k, r in rem.items()]
         return d
+
+    def describe(self, host: str) -> tuple[str, str, str]:
+        """(tanım, ad, yazıcı modeli); SNMP `public` okumasına kapalıysa üçü de boş. Kısa sürer."""
+        quick = Snmp(self.port, loopback_only=self.loopback_only, timeout=0.6)
+        try:
+            quick._allowed(host)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((host, self.port))
+                v = {o: x for q in (SYS_DESCR, SYS_NAME) for o, x in quick._ask(s, "public", GET, [q])}
+                hr = {k: x for k, x in quick.walk(s, "public", HR_DEVICE, 60) if len(k) == 2} if v else {}
+        except (SnmpError, OSError):
+            return "", "", ""
+        printer = next((_text(hr.get((3, k[1]), "")) for k, x in hr.items() if k[0] == 2 and x == HR_PRINTER), "")
+        return _text(v.get(SYS_DESCR)), _text(v.get(SYS_NAME)), printer
 
     def bridge(self, host: str, community: str) -> tuple[str, str, int]:
         """(ad, taban MAC, köprü portu sayısı). Switch olmayan cihazda MAC boş, sayı 0'dır."""

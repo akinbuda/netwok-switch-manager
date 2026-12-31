@@ -1,0 +1,17 @@
+<h3>Takılı cihaz{% if items|length > 1 %} ({{ items|length }}){% endif %}</h3>
+{% if busy %}<span hx-get="/cihaz/{{ d.id }}/port/takili" hx-vals='{{ {"ad": port.name}|tojson }}' hx-trigger="load delay:1s" hx-target="#port-who"></span>{% endif %}
+{% for i in items %}{% set wait = i.note == 'wait' %}<article class="gadget">
+  <h4>{% if i.kind == 'Bu bilgisayar' %}Bu bilgisayar{% else %}{{ [i.brand, i.model]|select|join(' ') or i.vendor or 'Markası bilinmiyor' }}{% endif %}</h4>
+  <p>{% if wait %}<span class="live">Cihaza soruluyor…</span>{% elif i.kind == 'Bu bilgisayar' %}Programın çalıştığı bilgisayar{% elif i.kind %}{{ i.kind }}{% if i.guess and 'olabilir' not in i.kind %} <span class="badge unknown">Tahmin</span>{% endif %}{% else %}Türü anlaşılamadı{% endif %}</p>
+  <dl>{% if i.brand and i.kind != 'Bu bilgisayar' %}<div><dt>Marka</dt><dd>{{ i.brand }}</dd></div><div><dt>Model</dt><dd>{{ i.model or 'Cihaz bildirmiyor' }}</dd></div>{% endif %}
+    {% if i.name %}<div><dt>Ad</dt><dd>{% if i.device_id and i.device_id != d.id %}<a href="/cihaz/{{ i.device_id }}">{{ i.name }}</a>{% else %}{{ i.name }}{% endif %}</dd></div>{% endif %}
+    {% if i.ip %}<div><dt>IP</dt><dd class="mono">{{ i.ip }}</dd></div>{% endif %}
+    {% if i.mac %}<div><dt>MAC</dt><dd class="mono">{{ i.mac }}</dd></div>{% endif %}
+    {% if i.vendor and i.vendor|lower != i.brand|lower %}<div><dt>Ağ kartı üreticisi</dt><dd>{{ i.vendor }}</dd></div>{% endif %}
+    {% if vlans.get(i.mac) %}<div><dt>VLAN</dt><dd>VLAN {{ vlans[i.mac] }}</dd></div>{% endif %}</dl>
+  {% if not wait %}{% if i.how %}<p class="quiet">Nereden anlaşıldı: {{ i.how|join(', ') }}.</p>{% endif %}{% if i.note %}<p class="quiet">{{ i.note }}</p>{% endif %}{% endif %}
+  {% if not wait and i.kind != 'Bu bilgisayar' %}{% set slot = 'next .gadget-slot' %}<p class="actions">{% include "_gadget_action.html" %}</p><div class="gadget-slot" aria-live="polite"></div>
+  {% if not i.settable and not i.device_id and i.ip %}<p class="quiet">Bu cihazın IP'si programdan yazılamaz. {% if i.web %}Web arayüzündeki ağ ayarından değiştirin ya da modemde{% else %}Cihazın kendi ağ ayarından değiştirin ya da modemde{% endif %} bu MAC adresine sabit IP ayırın.</p>{% endif %}{% endif %}
+</article>{% else %}{% if not crowd %}<p class="quiet">Görünen cihaz yok. Kablo takılıysa cihaz henüz paket göndermemiş olabilir.</p>{% endif %}{% endfor %}
+{% if crowd > 1 %}<p>Bu portun arkasında {{ crowd }} cihaz görünüyor{% if not items %}, arada bir switch ya da access point olmalı{% endif %}. Hepsi <a href="/cihaz-listesi">IP ve cihaz listesi</a> sayfasında.</p>{% endif %}
+{% if items and not busy %}<p class="actions"><button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/port/takili" hx-vals='{{ {"ad": port.name}|tojson }}' hx-target="#port-who">Yeniden tanı</button></p>{% endif %}

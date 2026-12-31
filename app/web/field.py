@@ -21,6 +21,7 @@ from ..services.live import LiveService
 from ..services.monitor import watched
 from ..services.json_store import JsonStore
 from ..services.snmp import Snmp, SnmpError, parse_range
+from . import gadgets as gadget_pages
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -104,7 +105,7 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
         old = data or diag.last(d.id)
         macs = [m for m in old.macs or [] if m.port == name] if old else []
         return ctx | dict(poe=st.poe.get(name), data=data, old=old, error=error,
-                          macs=[(m, vendor_of(m.mac)) for m in macs[:12]], mac_count=len(macs), near=[n for n in (old.neighbors if old else None) or [] if n.port == name],
+                          macs=[(m, vendor_of(m.mac)) for m in macs[:12]], all_macs=macs, mac_count=len(macs), near=[n for n in (old.neighbors if old else None) or [] if n.port == name],
                           errs=next((e for e in (old.errors if old else None) or [] if e.port == name), None), loops=rep.of(name) if rep else [],
                           loading=reload and data is None and error is None, hosts={x.host: x for x in service.store.list()})
 
@@ -113,6 +114,8 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
         return page(request, "_port.html", **ctx) if ctx["port"] else HTMLResponse("")
 
     app.state.port_card = port_card
+
+    gadget_pages.register(app, page, need, explain, changes, snmp, diag, card_ctx)
     live = LiveService(service, diag)
     app.state.live = live
 

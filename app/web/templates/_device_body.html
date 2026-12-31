@@ -47,6 +47,8 @@
 <section id="pane-ports" role="tabpanel" aria-labelledby="tab-ports">
   {% if not p.read_only and not d.pending %}<p class="actions"><button type="button" class="btn primary" id="edit-ports" hx-get="/cihaz/{{ d.id }}/port-ayar" hx-include="#port-rows [name=sec]:checked" hx-target="#port-form">Seçili portları düzenle</button> <button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/kopyala" hx-target="#port-form">Port ayarını kopyala</button> <span class="quiet" id="picked-count">Tablodan port işaretleyin</span></p>
   <div id="port-form" aria-live="polite"></div>{% endif %}
+  {% if not d.pending %}<p class="actions"><button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/takililar" hx-target="#gadgets" hx-disabled-elt="this"><span class="idle">Takılı cihazları ve IP'lerini göster</span><span class="busy">Okunuyor…</span></button></p>{% endif %}
+  <div id="gadget-form" class="gadget-slot" aria-live="polite"></div><div id="gadgets"></div>
   <div class="scroll"><table class="list compact">
     <thead><tr>{% if not p.read_only %}<th><input type="checkbox" id="all-ports" aria-label="Bütün portları seç"></th>{% endif %}<th>Port</th><th>Bağlantı</th><th>Tür {{ tip('Access: tek VLAN, bilgisayar veya kamera gibi uç cihazlar için. Trunk: birden çok VLAN taşır, switch veya router arası için.') }}</th><th>Etiketsiz VLAN</th><th>Etiketli VLAN'lar</th>{% if st.poe %}<th>PoE</th>{% endif %}<th>Açıklama</th></tr></thead>
     <tbody id="port-rows">{% include "_port_rows.html" %}</tbody>

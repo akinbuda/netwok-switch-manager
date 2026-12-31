@@ -52,5 +52,5 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
         except AppError as e:
             return view(request, e)
         if out.kind != "ok":
-            return view(request, AppError(out.title, detail=out.title, hint=" ".join(x for x in (out.error.detail if out.error else "", out.text) if x)))
+            return view(request, AppError(out.title, hint=" ".join(x for x in (out.error.detail if out.error else "", out.text) if x)))
         return Response(status_code=204, headers={"HX-Redirect": f"/cihaz/{d.id}"})

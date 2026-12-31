@@ -1,6 +1,6 @@
 # Switch Aracı
 
-Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.2.
+Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.7.0.
 
 - [Programı çalıştırma](#programı-çalıştırma)
 - [.exe paketini üretme](#exe-paketini-üretme)
@@ -12,7 +12,7 @@
 
 Gerekenler: 64-bit Windows 10 veya 11. Python gerekmez.
 
-1. `SwitchAraci-2.6.2.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
+1. `SwitchAraci-2.7.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
    *Özellikler > Engellemeyi Kaldır > Tamam*. Bunu atlarsanız Windows paketteki dosyaları engelleyebilir ve program
    kendi penceresi yerine tarayıcıda açılır.
 2. ZIP'in **tamamını** bir klasöre çıkarın. `SwitchAraci.exe` tek başına çalışmaz, yanındaki `_internal` klasörü gerekir.
@@ -34,7 +34,7 @@ Program imzalı olmadığı için ilk açılışta Windows SmartScreen uyarabili
 ## .exe paketini üretme
 
 Windows'ta, [Python 3.13 64-bit](https://www.python.org/downloads/) kuruluyken **`paketle.bat`** dosyasına çift tıklayın.
-Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.2.zip` dosyasını hazırlar.
+Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.7.0.zip` dosyasını hazırlar.
 İlk seferde internet gerekir. PyInstaller başka işletim sisteminden Windows paketi üretemez.
 
 Denetim, paketin içinden gerçekten çalıştırarak şunlara bakar: Paramiko 3.5.1, bütün YAML profilleri, sahte cihazlara SSH ve
@@ -181,6 +181,18 @@ Kartta ayrıca iki kısa iş vardır. İkisi de önce komutları gösterip onay 
 - **Takılı cihazı yeniden başlat:** porttaki PoE'yi 5, 10 veya 30 saniye kesip yeniden verir (kamera, telefon, access point için).
   Bağlantı koparsa program açma komutunu 90 saniye boyunca yeniden dener, başaramazsa açıkça söyler.
 - **Kablo testi:** kopukluğu ve yaklaşık kaç metrede olduğunu gösterir. Portun bağlantısı birkaç saniye kesilebilir. SFP portta çalışmaz.
+
+### Porta takılı cihaz ve IP'si
+
+Bir porta tıklayınca kartta takılı cihazın **markası, modeli, türü, adı, IP ve MAC adresi** görünür. Program bunları cihazın herkese açık tanıtımından okur:
+ONVIF (kamera), UPnP, mDNS, NetBIOS (Windows adı), SNMP `public`, web sayfasının başlığı ve LLDP. Şifre denenmez. Cihaz kendini tanıtmıyorsa tür, ağ kartının
+üreticisinden ve açık portlardan çıkarılır ve yanında **Tahmin** yazar. IP'nin bulunması için bilgisayarın cihazla aynı ağda olması gerekir.
+
+*Portlar* sekmesindeki **Takılı cihazları ve IP'lerini göster** düğmesi bütün portları tek listede toplar.
+
+**IP değiştirme:** kamera ve kayıt cihazlarında **IP'sini değiştir** düğmesi çıkar. Cihazın kendi kullanıcı adı ve şifresi gerekir; şifre saklanmaz. Program önce ayarı okur, eski
+ve yeni değeri gösterir, onaylayınca yazar ve cihazı yeni adreste MAC adresinden arar. Hikvision (ISAPI), Dahua (CGI) ve ONVIF destekleyen diğer markalar kullanılabilir. Yanlış şifre tek kez denenir.
+Gerçek kamerada henüz denenmedi, önce tek kamerada deneyin. Yazıcı, bilgisayar ve diğer cihazlarda program IP yazamaz: web arayüzünü açar ya da modemde MAC adresine IP ayırmanızı söyler.
 
 ## Trafik, port güvenliği ve sahte DHCP koruması
 

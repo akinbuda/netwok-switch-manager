@@ -1,0 +1,10 @@
+<section class="block gadgets" {% if busy %}hx-get="/cihaz/{{ d.id }}/takililar" hx-trigger="load delay:2s" hx-target="#gadgets"{% endif %}>
+<h3>Portlara takılı cihazlar</h3>
+{% if error %}<p class="caution">Port tabloları tazelenemedi, son bilinenler gösteriliyor: {{ error.detail or error.title }}</p>{% endif %}
+{% if busy %}<p class="live">Cihazlara soruluyor. Yanıt gelen satırlar dolar.</p>{% endif %}
+{% if rows %}<div class="scroll"><table class="list compact"><thead><tr><th>Port</th><th>Cihaz</th><th>Tür</th><th>IP</th><th>MAC</th><th></th></tr></thead><tbody>
+{% for r in rows %}{% for i in r['items'] %}<tr><td class="mono">{{ r.port.name }}{% if r.port.description %}<span class="sub">{{ r.port.description }}</span>{% endif %}</td><td>{{ [i.brand, i.model]|select|join(' ') or i.vendor or 'Bilinmiyor' }}{% if i.name %}<span class="sub">{{ i.name }}</span>{% endif %}</td>
+  <td>{{ 'Soruluyor…' if i.note == 'wait' else i.kind }}{% if i.kind and i.guess %}<span class="sub">Tahmin</span>{% endif %}</td><td class="mono">{{ i.ip }}</td><td class="mono">{{ i.mac }}</td><td class="row-actions">{% include "_gadget_action.html" %}</td></tr>{% endfor %}
+{% if r.crowd > 1 %}<tr><td class="mono">{{ r.port.name }}</td><td colspan="5" class="quiet">Arkasında {{ r.crowd }} cihaz var, <a href="/cihaz-listesi">IP ve cihaz listesi</a> sayfasında görünür.</td></tr>{% endif %}{% endfor %}
+</tbody></table></div>{% elif not busy %}<p class="quiet">Görünen cihaz yok.</p>{% endif %}
+</section>

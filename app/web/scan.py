@@ -11,15 +11,19 @@ from starlette.concurrency import run_in_threadpool
 from ..core.errors import AppError
 from ..core.logging_setup import log
 from ..core.models import Device, Protocol
+from ..platform_win.adapters import _from_psutil
 from ..discovery.factory_ips import Found
 from ..discovery.identify import vendor_of
 from ..discovery.netscan import NetScan, arp_table, is_switch, scan
 from ..services.changes import ChangeService
 from ..services.devices import DeviceService
+from ..services.inventory import host_names
 from ..services.snmp import Snmp, SnmpError, parse_range
+from ..services.topology import Survey
 
 
-def register(app: FastAPI, page: Callable[..., HTMLResponse], service: DeviceService, changes: ChangeService, snmp: Snmp, sims: Optional[Sequence[Any]]) -> NetScan:
+def register(app: FastAPI, page: Callable[..., HTMLResponse], service: DeviceService, changes: ChangeService, snmp: Snmp, sims: Optional[Sequence[Any]], extra: Sequence[Any] = ()) -> NetScan:
+    """extra: simülasyonda yalnızca SNMP'ye yanıt veren, kayıtlı olmayan switch'ler."""
     def look(hosts: Sequence[str], progress: Callable[[int], None]) -> list[Found]:
         """Simülasyonda gerçek ağ taranmaz; yalnızca sahte switch'ler bulunur."""
         out = []
@@ -46,6 +50,23 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], service: DeviceSer
             f.profile_id = n.profile_id or f.profile_id
         return list(got.values())
 
+    def survey(hosts: Sequence[str], progress: Callable[[int], None]) -> Survey:
+        """Ağ haritası için: bulunan her cihaz, ARP tablosu ve adlar."""
+        if changes.simulation:
+            from ..simulator.netview import host_ip, hosts as plugged
+
+            devs = {id(s.dev): s.dev for s in sims or ()} | {id(d): d for d in extra}
+            found = look(hosts, progress)
+            for d in extra:
+                found.append(Found(min(d.running.addresses), services={"SNMP": snmp.port}, mac=service_mac(d), vendor=vendor_of(service_mac(d)), banner=d.model, profile_id=d.kind))
+            return Survey(found, {host_ip(v, m): m for d in devs.values() for v, m, _ in plugged(d)})
+        got, wanted = real(hosts, progress), set(hosts)
+        arp = {ip: mac for ip, mac in arp_table().items() if ip in wanted}
+        me = {str(i.ip): a.mac for a in _from_psutil() for i in a.ips if a.mac and str(i.ip) in wanted}
+        ips = sorted({*arp, *(f.ip for f in got)} - set(me))
+        return Survey([f for f in got if f.ip not in me], arp | me, host_names(ips) | dict.fromkeys(me, "Bu bilgisayar"))
+
+    app.state.topology.finder = survey
     scanner = NetScan(look if changes.simulation else real)
     app.state.netscan = scanner
     if changes.simulation:

@@ -276,6 +276,7 @@ progress{width:100%;height:10px;accent-color:var(--accent)}
 .map{padding:14px}.map svg{display:block}.wire{fill:none;stroke:var(--field);stroke-width:2}.wire.extra{stroke-dasharray:6 5;stroke:var(--warn)}
 .node rect{fill:var(--card);stroke:var(--field);stroke-width:1.5}.node text{fill:var(--ink);font:650 14px var(--sans)}.node .small{fill:var(--soft);font:13px var(--sans)}
 .node.other rect{stroke-dasharray:5 4}.node.bad rect{stroke:var(--bad)}.node.bad .small{fill:var(--bad)}.map a:hover rect{fill:var(--tint)}.map a:focus-visible{outline:0}.map a:focus-visible rect{stroke:var(--accent);stroke-width:3}
+.wire.guess{stroke-dasharray:2 5;stroke:var(--field)}.node.panel text.small{font-size:12.5px}.node.panel .mono{font-family:var(--mono);font-size:12px}.node.panel .name{fill:var(--ink)}.node.hidden rect{stroke-dasharray:2 5}.legend{margin:14px 0 22px;padding-left:20px}
 .pin{fill:var(--soft);font:12px var(--mono);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
 .chart-head{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}.chart-head .field{display:flex;align-items:center;gap:10px;margin:0}.chart-head .field select{margin:0;min-width:160px;background:var(--card);color:var(--ink)}
 .keys{list-style:none;display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 0 auto;padding:0}.keys i,.chart-tip i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:7px;vertical-align:4px}i.rx{background:var(--rx)}i.tx{background:var(--tx)}

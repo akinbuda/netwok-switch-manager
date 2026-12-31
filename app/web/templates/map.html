@@ -3,6 +3,10 @@
 {% block title %}Ağ haritası · Switch Aracı{% endblock %}
 {% block main %}
 <h1>Ağ haritası</h1>
-<p class="quiet">Hangi switch'in hangi porttan hangisine bağlı olduğunu çizer. Kayıtlı {{ count }} switch'e bağlanıp LLDP/CDP komşularını okur, ayar değiştirmez.</p>
+<p class="quiet">Ağı tarar; listenizde olmayan switch'leri ve bağlı cihazları da çizer. Şifre denemez, ayar değiştirmez.{% if count %} Kayıtlı {{ count }} switch kendi bilgileriyle okunur.{% endif %}</p>
+<form class="inline" hx-post="/harita" hx-target="#map" hx-disabled-elt="find button">
+  <label>Taranacak ağ {{ tip('Birden fazla ağı virgülle ayırın. Boş bırakırsanız yalnızca listenizdeki switch\'ler okunur.') }}<input name="aralik" value="{{ networks }}" placeholder="192.168.1.0/24" autocomplete="off"></label>
+  <button class="btn primary">Haritayı çıkar</button>
+</form>
 <div id="map">{% include "_map.html" %}</div>
 {% endblock %}

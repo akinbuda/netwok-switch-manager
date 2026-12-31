@@ -55,14 +55,29 @@ Seen = tuple[Device, Optional[DeviceState], Diag]
 
 
 def merge(seen: Iterable[Seen], pc: Mapping[str, str], names: Mapping[str, str] = {}) -> list[Row]:
-    """Aynı MAC birçok switch'te görünür; asıl yeri arkasında en az cihaz bulunan porttur."""
     seen = list(seen)
     own = {mac_hex(m) for d, st, _ in seen for m in (d.mac, st.facts.mac if st else "") if m}
     ips: dict[str, set[str]] = {}
     for table in (pc, *(g.arp for _, _, g in seen)):
         for ip, mac in table.items():
             ips.setdefault(mac, set()).add(ip)
-    places: dict[str, tuple[Device, Hit]] = {}
+    where = places(seen)
+    out = []
+    for mac in {*where, *ips}:
+        if mac_hex(mac) in own or int(mac[:2], 16) & 1:
+            continue  # switch'lerin kendisi ve çoklu yayın adresleri
+        mine = sorted(ips.get(mac, ()), key=IPv4Address)
+        r = Row(mac, mine, next((names[i] for i in mine if names.get(i)), ""), vendor_of(mac))
+        if at := where.get(mac):
+            d, h = at
+            r.device_id, r.device, r.site, r.port, r.port_text, r.vlan, r.shared = d.id, d.name, d.site, h.port, h.description, h.vlan, h.on_port
+        out.append(r)
+    return sorted(out, key=lambda r: (not r.ips, IPv4Address(r.ips[0]) if r.ips else IPv4Address(0), r.mac))
+
+
+def places(seen: Sequence[Seen]) -> dict[str, tuple[Device, Hit]]:
+    """MAC -> takılı olduğu yer. Aynı MAC birçok switch'te görünür; asıl yeri arkasında en az cihaz bulunan porttur."""
+    out: dict[str, tuple[Device, Hit]] = {}
     hits: list[Hit] = []
     by_id = {d.id: d for d, _, _ in seen}
     for d, st, g in seen:
@@ -77,18 +92,8 @@ def merge(seen: Iterable[Seen], pc: Mapping[str, str], names: Mapping[str, str] 
     rank(hits)
     for h in hits:
         if h.edge:
-            places.setdefault(h.mac, (by_id[h.device_id], h))
-    out = []
-    for mac in {*places, *ips}:
-        if mac_hex(mac) in own or int(mac[:2], 16) & 1:
-            continue  # switch'lerin kendisi ve çoklu yayın adresleri
-        mine = sorted(ips.get(mac, ()), key=IPv4Address)
-        r = Row(mac, mine, next((names[i] for i in mine if names.get(i)), ""), vendor_of(mac))
-        if at := places.get(mac):
-            d, h = at
-            r.device_id, r.device, r.site, r.port, r.port_text, r.vlan, r.shared = d.id, d.name, d.site, h.port, h.description, h.vlan, h.on_port
-        out.append(r)
-    return sorted(out, key=lambda r: (not r.ips, IPv4Address(r.ips[0]) if r.ips else IPv4Address(0), r.mac))
+            out.setdefault(h.mac, (by_id[h.device_id], h))
+    return out
 
 
 def host_names(ips: Sequence[str], limit: float = 6) -> dict[str, str]:

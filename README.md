@@ -1,6 +1,6 @@
 # Switch Aracı
 
-Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.4.0.
+Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.5.0.
 
 - [Programı çalıştırma](#programı-çalıştırma)
 - [.exe paketini üretme](#exe-paketini-üretme)
@@ -12,7 +12,7 @@
 
 Gerekenler: 64-bit Windows 10 veya 11. Python gerekmez.
 
-1. `SwitchAraci-2.4.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
+1. `SwitchAraci-2.5.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
    *Özellikler > Engellemeyi Kaldır > Tamam*. Bunu atlarsanız Windows paketteki dosyaları engelleyebilir ve program
    kendi penceresi yerine tarayıcıda açılır.
 2. ZIP'in **tamamını** bir klasöre çıkarın. `SwitchAraci.exe` tek başına çalışmaz, yanındaki `_internal` klasörü gerekir.
@@ -34,7 +34,7 @@ Program imzalı olmadığı için ilk açılışta Windows SmartScreen uyarabili
 ## .exe paketini üretme
 
 Windows'ta, [Python 3.13 64-bit](https://www.python.org/downloads/) kuruluyken **`paketle.bat`** dosyasına çift tıklayın.
-Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.4.0.zip` dosyasını hazırlar.
+Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.5.0.zip` dosyasını hazırlar.
 İlk seferde internet gerekir. PyInstaller başka işletim sisteminden Windows paketi üretemez.
 
 Denetim, paketin içinden gerçekten çalıştırarak şunlara bakar: Paramiko 3.5.1, bütün YAML profilleri, sahte cihazlara SSH ve
@@ -201,7 +201,11 @@ Bu komutlar yalnızca simülatörde denendi. Aynı markanın bazı modelleri kab
 
 ## Ağ haritası, cihaz listesi ve rapor
 
-- **Ağ haritası:** switch'leri LLDP/CDP ile okuyup kimin kime hangi porttan bağlı olduğunu çizer. Listenizde olmayan komşular kesik kutuyla görünür, tıklayınca eklenir. LLDP kapalıysa bağlantı görünmez.
+- **Ağ haritası:** ağı tarar, kayıtlı switch'leri okur ve kimin kime hangi porttan bağlı olduğunu çizer.
+  - Listenizde olmayan switch'ler kesik kutuyla görünür, tıklayınca eklenir. SNMP `public` okumasına açıklarsa bağlantıları ve arkalarındaki cihazlar da şifresiz okunur.
+  - Bilgisayar, kamera, yazıcı gibi cihazlar takılı oldukları switch'in yanında port, ad ve IP ile listelenir. Port bilgisi, kayıtlı ya da SNMP'si açık bir switch'in MAC tablosundan gelir. Böyle bir switch yoksa cihazlar "Yeri bilinmeyen" kutusunda çıkar.
+  - Tek portun arkasında üç veya daha çok cihaz varsa oraya "Switch veya AP olabilir" kutusu konur. Yönetilmeyen küçük switch'ler böyle fark edilir.
+  - Yalnızca taranan ağdaki cihazlar IP ile görünür; başka VLAN'dakiler MAC adresiyle çıkabilir. Birden fazla ağı virgülle ayırarak yazın. Tarama şifre denemez, ayar değiştirmez.
 - **IP ve cihaz listesi:** ağdaki cihazların IP, MAC, üretici, switch, port ve VLAN bilgisini çıkarır, Excel'e aktarır. IP adresi yalnızca cihaz bilgisayarınızla aynı ağdaysa veya switch o VLAN'ın ağ geçidiyse görünür.
 - **Rapor:** seçtiğiniz switch'ler için PDF ve Excel hazırlar. Aynı sayfadan firma logonuzu yükleyebilirsiniz. Şifre, SNMP topluluk adı ve ham ayar rapora girmez.
 - **Müşteri / şube:** cihazı düzenlerken yazarsanız cihaz listesi ve seçim kutuları buna göre gruplanır.

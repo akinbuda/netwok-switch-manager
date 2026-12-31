@@ -30,6 +30,7 @@ def common(d: SimDevice) -> dict[s.Oid, bytes]:
     idx = {n: i + 1 for i, n in enumerate(names)}
     num = next((k for k, v in s.ENTERPRISES.items() if v == d.kind.removesuffix("_ios") or v == d.kind), 99999)
     out = {s.SYS_DESCR: _s(f"{_DESCR.get(d.kind, '')} {d.model} {d.version}".strip()), s.SYS_OBJECT: s.enc_oid((1, 3, 6, 1, 4, 1, num, 1)), s.SYS_NAME: _s(d.running.hostname)}
+    out[s.BRIDGE_MAC], out[s.BRIDGE_PORTS] = s._tlv(4, bytes.fromhex(base_mac(d).replace(":", ""))), s.enc_int(len(names))
     err, got = errors(d), rx(d)
     for n, i in idx.items():
         out[(*s.IF_NAME, i)] = _s(n)

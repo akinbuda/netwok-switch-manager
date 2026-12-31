@@ -180,6 +180,17 @@ class SimLab:
         self._tap = SimTap(adapter, on_frame, self.loopy)
         return self._tap
 
+    def join_fleet(self, devices: list[SimDevice]) -> None:
+        """Listede olmayan switch'i ağ haritasında görünsün diye filodaki bir switch'e takar."""
+        from .fleet import Wire
+
+        far = next(d for d in devices if d.kind == "cisco_ios")
+        port = next(p for p in far.running.ports.values() if not p.link)
+        port.link = True
+        w = Wire(self.loopy, "28", far, port.name)
+        self.loopy.wires.append(w)
+        far.wires.append(w)
+
     def pull(self, port: str) -> None:
         """Kablo yardımcısında yazılan port: loop'un iki ucundan biriyse sahte loop biter."""
         if port in ("3", "15"):

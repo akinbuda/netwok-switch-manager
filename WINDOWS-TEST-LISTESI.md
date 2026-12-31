@@ -142,6 +142,8 @@ Her marka için ayrı doldurun. Marka/model/yazılım: ______________________
 | 7.45 | Menüler arasında hızlıca gezin (*Cihazlar*, *Teşhis*, *Hızlı loop kontrolü*, *Ayarlar*) | Sayfalar beklemeden açılır. Yavaş kalan sayfanın adını not edin | |
 | 7.46 | 7.35'teki loop sürerken, switch'te SNMP `public` okuması açıksa *Hangi port?* bölümüne bakın | Kabloyu taktığınız iki port yazar | |
 | 7.47 | Aynı loop'ta önce başka bir kabloyu, sonra loop kablosunu çıkarıp port numaralarını *Kablo çekme yardımcısı*'na yazın | İlkinde *Loop sürüyor*, ikincisinde *Loop bu porttaydı* | |
+| 7.48 | *Ağ haritası* > *Haritayı çıkar*, listenizde olmayan bir switch ağdayken | O switch kesik kutuyla ve *Listenizde olmayan switch'ler* tablosunda görünür | |
+| 7.49 | Aynı haritada yerini bildiğiniz bir bilgisayarı bulun | IP'si, switch'i ve portu doğrudur. Yanlış "switch" sayılan yazıcı veya bilgisayar varsa not edin | |
 
 ## 8. Paylaşılacak cihaz çıktıları
 

@@ -141,6 +141,7 @@ IF_ERR = {"rx": oid("1.3.6.1.2.1.2.2.1.14"), "tx": oid("1.3.6.1.2.1.2.2.1.20"), 
 IF_OCTETS = {"rx": (oid("1.3.6.1.2.1.31.1.1.1.6"), oid("1.3.6.1.2.1.2.2.1.10")), "tx": (oid("1.3.6.1.2.1.31.1.1.1.10"), oid("1.3.6.1.2.1.2.2.1.16"))}
 """64 bit sayaç, yoksa 32 bit."""
 BASE_PORT_IF = oid("1.3.6.1.2.1.17.1.4.1.2")
+BRIDGE_MAC, BRIDGE_PORTS = oid("1.3.6.1.2.1.17.1.1.0"), oid("1.3.6.1.2.1.17.1.2.0")
 FDB, QFDB = oid("1.3.6.1.2.1.17.4.3.1.2"), oid("1.3.6.1.2.1.17.7.1.2.2.1.2")
 LLDP, LLDP_LOC, LLDP_MAN = oid("1.0.8802.1.1.2.1.4.1.1"), oid("1.0.8802.1.1.2.1.3.7.1.3"), oid("1.0.8802.1.1.2.1.4.2.1.3")
 ENTERPRISES = {11: "hp_procurve", 25506: "hp_comware", 2011: "huawei", 171: "dlink", 3320: "bdcom", 9: "cisco_ios", 2636: "juniper", 14988: "mikrotik",
@@ -260,6 +261,16 @@ class Snmp:
                 d.neighbors = [Neighbor(port=nice(loc.get(k[1]) or ifs.get(k[1], str(k[1]))), name=r.get(9) or r.get(5, ""), remote_port=r.get(7, ""), model=r.get(10, "")[:90],
                                         ip=man.get(k, "")) for k, r in rem.items()]
         return d
+
+    def bridge(self, host: str, community: str) -> tuple[str, str, int]:
+        """(ad, taban MAC, köprü portu sayısı). Switch olmayan cihazda MAC boş, sayı 0'dır."""
+        self._allowed(host)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((host, self.port))
+            v = {o: x for q in (SYS_NAME, BRIDGE_MAC, BRIDGE_PORTS) for o, x in self._ask(s, community, GET, [q])}
+        mac, n = v.get(BRIDGE_MAC), v.get(BRIDGE_PORTS)
+        good = isinstance(mac, bytes) and len(mac) == 6 and any(mac)
+        return _text(v.get(SYS_NAME)), ":".join(f"{x:02x}" for x in mac) if good else "", n if good and isinstance(n, int) else 0
 
     def traffic(self, host: str, community: str, state: DeviceState) -> dict[str, tuple[int, int]]:
         """Port -> (gelen, giden) toplam bayt."""

@@ -75,6 +75,7 @@ def main() -> int:
             from app.simulator.netlab import SimLab
 
             lab = SimLab()
+            lab.join_fleet([s.dev for s in servers])
             from app.services.snmp import Snmp
             from app.simulator.snmp_agent import SimSnmp
 

@@ -13,6 +13,7 @@ from starlette.datastructures import UploadFile
 
 from ..core.errors import AppError, Unsupported
 from ..core.intents import DhcpGuard
+from ..discovery.netscan import local_networks
 from ..core.models import Device
 from ..platform_win import toast
 from ..services import sheets
@@ -24,6 +25,7 @@ from ..services.monitor import Monitor, watched
 from ..services.portjobs import PortJobService
 from ..services.report import LOGO, ReportService, save_logo
 from ..services.settings import Settings
+from ..services.snmp import SnmpError, parse_range
 from ..services.topology import TopologyService
 
 DAYS = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
@@ -116,16 +118,29 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
     # --- ağ haritası ------------------------------------------------------------------------------
     @app.get("/harita")
     def map_page(request: Request) -> HTMLResponse:
-        return page(request, "map.html", nav="map", job=topology.job, map=topology.map, count=len(devices.store.list()))
+        nets = "127.0.0.0/24" if changes.simulation else ", ".join(local_networks()[:3])
+        return page(request, "map.html", nav="map", networks=nets, count=len(devices.store.list()), **map_ctx())
+
+    def map_ctx(leaves: bool = True) -> dict[str, Any]:
+        m = topology.map
+        return {"job": topology.job, "map": m if m is None or leaves else m.bare(), "leaves": leaves, "total": m.leaves if m else 0}
 
     @app.post("/harita")
-    def map_start(request: Request) -> HTMLResponse:
-        topology.start()
-        return page(request, "_map.html", job=topology.job, map=topology.map)
+    async def map_start(request: Request) -> HTMLResponse:
+        text = (await form(request)).get("aralik", "")
+        try:
+            hosts = list(dict.fromkeys(h for part in text.split(",") if part.strip() for h in parse_range(part)))
+            hosts = hosts[:1] if changes.simulation else hosts  # sahte ağda adres taranmaz
+            if len(hosts) > 4096:
+                raise SnmpError("Aralık çok geniş (en çok 4096 adres).", hint="Daha küçük parçalara bölün.")
+        except SnmpError as e:
+            return page(request, "_map.html", error=e, **map_ctx())
+        topology.start(hosts)
+        return page(request, "_map.html", **map_ctx())
 
     @app.get("/harita/durum")
-    def map_state(request: Request) -> HTMLResponse:
-        return page(request, "_map.html", job=topology.job, map=topology.map)
+    def map_state(request: Request, cihaz: str = "1") -> HTMLResponse:
+        return page(request, "_map.html", **map_ctx(cihaz != "0"))
 
     # --- uyarılar ------------------------------------------------------------------------------------
     @app.get("/uyarilar")

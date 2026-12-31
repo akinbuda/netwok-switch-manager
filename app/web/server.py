@@ -530,7 +530,7 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
     loop_pages.register(app, page, lab, snmp)
     app.state.inventory = inventory_pages.register(app, page, simulation, sim_servers)
     replace_pages.register(app, page, changes)
-    scan_pages.register(app, page, service, changes, snmp, sim_servers)
+    scan_pages.register(app, page, service, changes, snmp, sim_servers, [lab.loopy] if hasattr(lab, "loopy") else [])
     setup_pages.register(app, page, need, explain, service, SetupService(changes, lab), flat, app.state.discovery, shutdown, str(service.paths.root))
     return app
 

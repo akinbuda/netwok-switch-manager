@@ -21,6 +21,8 @@ from .factory_ips import Found
 from .identify import guess_profile, vendor_of
 
 _COMPUTER = re.compile(r"ubuntu|debian|raspbian|windows|freebsd|dropbear|synology|qnap", re.I)
+_OTHER = re.compile(r"laserjet|officejet|deskjet|designjet|jetdirect|printer|pagewide|bizhub|ecosys|camera|webcam|hikvision|dahua|\bnvr\b|\bdvr\b|\bphone|yealink|grandstream|integrated lights|\bilo\b|idrac", re.I)
+"""HP yazıcı gibi, üreticisi switch de yapan başka cihazlar."""
 _SWITCH = re.compile(r"aruba|netgear|zyxel|ubiquiti|allied|tl-sg|jetstream|smart managed|managed switch|extreme|brocade|arista|ruckus|mikrotik|routerboard|fiberhome|planet", re.I)
 
 
@@ -135,7 +137,14 @@ def scan(hosts: Sequence[str], progress: Callable[[int], None] = lambda n: None,
 
 
 def is_switch(f: Found) -> bool:
+    if _OTHER.search(f.banner):
+        return False
     return bool(f.profile_id) or not _COMPUTER.search(f.banner) and bool(_SWITCH.search(f"{f.vendor} {f.banner}"))
+
+
+def surely_switch(f: Found) -> bool:
+    """Harita için: yalnızca kartın üreticisine bakıp HP bilgisayara switch denmez, tanıtım metni ya da SSH/Telnet aranır."""
+    return is_switch(f) and (bool({"SSH", "Telnet"} & set(f.services)) or bool(guess_profile(f.banner) or _SWITCH.search(f.banner)))
 
 
 def near_mac(a: str, b: str) -> bool:

@@ -40,6 +40,7 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
     backup = AutoBackup(changes, settings, alerts)
     monitor = Monitor(changes, app.state.diag, app.state.live, settings, alerts, backup)
     topology = TopologyService(app.state.diag)
+    topology.live = app.state.live
     reports = ReportService(topology)
     logo = devices.paths.root / LOGO
     app.state.port_jobs, app.state.alerts, app.state.auto_backup, app.state.monitor, app.state.topology, app.state.reports = jobs, alerts, backup, monitor, topology, reports
@@ -123,7 +124,7 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
 
     def map_ctx(leaves: bool = True) -> dict[str, Any]:
         m = topology.map
-        return {"job": topology.job, "map": m if m is None or leaves else m.bare(), "leaves": leaves, "total": m.leaves if m else 0}
+        return {"job": topology.job, "map": m if m is None or leaves else m.bare(), "leaves": leaves, "total": m.leaves if m else 0, "version": topology.version, "events": list(topology.events)[:8]}
 
     @app.post("/harita")
     async def map_start(request: Request) -> HTMLResponse:
@@ -137,6 +138,14 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
             return page(request, "_map.html", error=e, **map_ctx())
         topology.start(hosts)
         return page(request, "_map.html", **map_ctx())
+
+    @app.get("/harita/canli")
+    def map_live(request: Request, surum: str = "", cihaz: str = "1") -> Response:
+        """Açık sayfa birkaç saniyede bir sorar; harita değişmediyse boş yanıt."""
+        if topology.job and topology.job.running or topology.map is None:
+            return Response(status_code=204)
+        topology.watch()
+        return Response(status_code=204) if surum == str(topology.version) else page(request, "_map.html", **map_ctx(cihaz != "0"))
 
     @app.get("/harita/durum")
     def map_state(request: Request, cihaz: str = "1") -> HTMLResponse:

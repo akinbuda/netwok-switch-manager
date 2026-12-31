@@ -1,0 +1,7 @@
+<div hx-get="/paket/portlar" hx-trigger="load delay:4s" hx-target="#busy-ports">
+{% if rows %}<div class="scroll"><table class="list compact"><thead><tr><th>Switch</th><th>Port</th><th>Açıklama</th><th class="num">Gelen</th><th class="num">Giden</th></tr></thead><tbody>{% for d, p, rx, tx in rows %}<tr><td><a href="/cihaz/{{ d.id }}">{{ d.name }}</a></td><td class="mono">{{ p.name }}</td><td>{{ p.description }}</td><td class="num">{{ speed(rx) }}</td><td class="num">{{ speed(tx) }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="quiet">Gelen, takılı cihazdan switch'e giden trafiktir. En yoğun {{ rows|length }} port, birkaç saniyede bir yenilenir.</p>
+{% else %}<p class="live">Sayaçlar okunuyor, ilk değerler 10-15 saniyede gelir…</p>{% endif %}
+{% if waiting %}<p class="quiet">Henüz okunmayan switch'ler: {{ waiting|join(', ') }}. Cihaz sayfasını açıp Bağlan düğmesine basın.</p>{% endif %}
+{% for x in problems %}<p class="quiet">{{ x }}</p>{% endfor %}
+</div>

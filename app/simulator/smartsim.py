@@ -54,6 +54,11 @@ class SmartSim(SimDevice):
     def at(self, tail: str) -> Oid:
         return (*self.root, *oid(tail))
 
+    @property
+    def ip_base(self) -> str:
+        """Yeni üretimlerde adres ayarı bir alt gruptadır."""
+        return "2.5" if self.root[7:9] == (76, 21) or "two" in self.traits else "2"
+
     def ports(self) -> Iterator[tuple[int, SimPort]]:
         return enumerate(self.running.ports.values(), 1)
 
@@ -80,6 +85,11 @@ class SmartSim(SimDevice):
                 at("14.7.1.0"): octets(to_bits(self._screen(), self.size)), at("37.1.0"): enc_int(self.testing)}
         if "two" in self.traits:
             out[at("1.43.0")] = enc_int(1)
+        if "no_ip_mib" not in self.traits:
+            ip, pre = next(iter(next((v for v in c.svis.values() if v), ["0.0.0.0/0"]))).split("/")
+            base = self.ip_base
+            out |= {at(f"{base}.1.0"): enc_int(2 if c.lease else 1), at(f"{base}.2.0"): s._tlv(0x40, socket.inet_aton(ip)),
+                    at(f"{base}.3.0"): s._tlv(0x40, ((0xFFFFFFFF << 32 - int(pre)) & 0xFFFFFFFF).to_bytes(4)), at(f"{base}.4.0"): s._tlv(0x40, socket.inet_aton(c.gateway or "0.0.0.0"))}
         if self.testing:
             broken = self.testing == 7
             for k in range(4):
@@ -154,6 +164,8 @@ class SmartSim(SimDevice):
             port.access = v
         elif tail[:3] == (7, 6, 1) and len(tail) == 5:
             self._vlan(tail[3], tail[4], v, 6 if old else 5)
+        elif "no_ip_mib" not in self.traits and tail in (tails := [(*oid(self.ip_base), n, 0) for n in range(1, 5)]):
+            self._ip(tails.index(tail) + 1, v)
         elif tail == (17, 1, 0):
             self.flag("loopdetect enable", truth())
         elif tail[:4] == (17, 5, 1, 2) and port:
@@ -174,6 +186,24 @@ class SmartSim(SimDevice):
             self.testing = v
         else:
             raise Refuse(NOT_WRITABLE)
+
+    def _ip(self, what: int, v: Any) -> None:
+        c = self.running
+        vlan = next(iter(c.svis), 1)
+        ip, pre = (c.svis.get(vlan) or ["0.0.0.0/24"])[0].split("/")
+        if what == 1:
+            _need(v in (1, 2), WRONG_VALUE)
+            c.lease = "" if v == 1 or "no_dhcp" in self.traits else f"127.0.210.{sum(map(ord, self.title)) % 200 + 10}"
+            if v == 2:
+                c.svis[vlan] = [f"{c.lease}/24"] if c.lease else []
+            return
+        _need(not c.lease and isinstance(v, str), WRONG_VALUE)
+        if what == 2:
+            c.svis[vlan] = [f"{v}/{pre}"]
+        elif what == 3:
+            c.svis[vlan] = [f"{ip}/{int.from_bytes(socket.inet_aton(v)).bit_count()}"]
+        else:
+            c.gateway = "" if v == "0.0.0.0" else v
 
     def _lag(self, tail: Oid, v: Any, g: int, trunks: dict[int, list[str]]) -> None:
         if tail[4] == 2:
@@ -356,14 +386,33 @@ class SmartServer:
         self.down_until = 0.0
         self.drop: Callable[[s.Message], bool] = lambda m: False
         """Testler için: True dönen istek yanıtsız kalır."""
-        threading.Thread(target=self._serve, daemon=True).start()
+        threading.Thread(target=self._serve, args=(self._sock,), daemon=True).start()
 
-    def _serve(self) -> None:
+    def sync(self) -> None:
+        """Adres değiştiyse yeni adreste dinler. Bilgisayarın ulaşamadığı ağa geçen switch yanıtsız kalır."""
+        now = self.dev.running.addresses
+        if self.host in now:
+            return
+        self._sock.close()
+        self.host = next((a for a in now if a.startswith("127.")), "")
+        if self.host:
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._sock.bind((self.host, self.port))
+            threading.Thread(target=self._serve, args=(self._sock,), daemon=True).start()
+
+    def reboot(self) -> None:
+        self.dev.reboot()
+        self.sync()
+
+    def _serve(self, sock: socket.socket) -> None:
         while True:
             try:
-                data, addr = self._sock.recvfrom(65535)
-                if reply := self.answer(data):
-                    self._sock.sendto(reply, addr)
+                data, addr = sock.recvfrom(65535)
+                reply = self.answer(data)
+                if self.host not in self.dev.running.addresses:  # yanıt eski adresten çıkmaz
+                    return self.sync()
+                if reply:
+                    sock.sendto(reply, addr)
             except ConnectionResetError:
                 continue
             except OSError:

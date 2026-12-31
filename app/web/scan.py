@@ -14,7 +14,7 @@ from ..core.models import Device, Protocol
 from ..platform_win.adapters import _from_psutil
 from ..discovery.factory_ips import Found
 from ..discovery.identify import vendor_of
-from ..discovery.netscan import NetScan, arp_table, is_switch, scan
+from ..discovery.netscan import NetScan, arp_table, is_switch, scan, wake
 from ..services.changes import ChangeService
 from ..services.devices import DeviceService
 from ..services.inventory import host_names
@@ -67,10 +67,12 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], service: DeviceSer
         return Survey([f for f in got if f.ip not in me], arp | me, host_names(ips) | dict.fromkeys(me, "Bu bilgisayar"))
 
     app.state.topology.finder = survey
+    if not changes.simulation:
+        app.state.topology.arp, app.state.topology.wake = arp_table, wake
     scanner = NetScan(look if changes.simulation else real)
     app.state.netscan = scanner
     if changes.simulation:
-        changes.finder = lambda mac, old: [f.ip for f in look([], lambda n: None) if f.mac == mac]
+        changes.finder = lambda mac, old: [s.host for s in sims or () if s.protocol != "console" and s.host and service_mac(s.dev) == mac]
 
     def results(request: Request, **ctx: Any) -> HTMLResponse:
         known = {d.host: d for d in service.store.list() if not d.serial}

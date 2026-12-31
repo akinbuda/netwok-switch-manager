@@ -29,7 +29,7 @@ from ..drivers.block import split_blocks
 from ..core.extras import EXTRAS, text as extra_text
 from ..drivers.extras import check as check_extra, same as same_extra
 from ..drivers.features import ABOUT
-from ..transport.connect import copy_host_key, open_session
+from ..transport.connect import copy_host_key, open_session, reachable
 from ..transport.session import CliSession
 from .backups import BackupStore, diff_lines
 from .devices import DeviceService, Live
@@ -105,10 +105,10 @@ class ChangeService:
                 items = [x for x in items if x.kind != "feature" or x.feature != i.feature]
             if i.kind == "extra":  # aynı kaydın sonraki hali öncekinin yerine geçer
                 items = [x for x in items if x.kind != "extra" or x.what != i.what or not same_extra(i.what, x.values, i.values)]
-            if i.kind in ("user", "ssh", "hostname", "mgmt_ip", "dhcp_guard"):  # bunlardan tek tane anlamlı
-                items = [x for x in items if x.kind != i.kind]
+            if i.kind in ("user", "ssh", "hostname", "mgmt_ip", "mgmt_dhcp", "dhcp_guard"):  # bunlardan tek tane anlamlı
+                items = [x for x in items if x.kind != i.kind and {x.kind, i.kind} != {"mgmt_ip", "mgmt_dhcp"}]
             items.append(i)
-        if not device.serial and len(items) > 1 and any(i.kind == "mgmt_ip" for i in items):
+        if not device.serial and len(items) > 1 and any(i.kind == "mgmt_ip" or i.kind == "mgmt_dhcp" and len(intents) == 1 for i in items):
             raise Unsupported("Yönetim IP değişikliği tek başına uygulanır.", hint="Önce diğer değişiklikleri uygulayıp kaydedin veya listeyi temizleyin.")
         plan = self.plan(device, items)
         with self._guard:
@@ -122,7 +122,7 @@ class ChangeService:
         for i in intents:
             after = SwitchDriver.project(i, state)
             readable = i.kind in ("hostname", "vlan_create", "vlan_delete", "port_access", "port_trunk", "port_description", "port_admin", "mgmt_ip", "feature", "port_security", "dhcp_guard") or i.kind == "extra" and i.what not in ("radius", "dhcp")
-            if readable and after == state or i.kind in ("dns", "ntp") and re.search(rf"(?<![\d.]){re.escape(str(i.server))}(?![\d.])", state.config):
+            if i.kind == "mgmt_dhcp" and check(i, state, state) == "ok" or readable and after == state or i.kind in ("dns", "ntp") and re.search(rf"(?<![\d.]){re.escape(str(i.server))}(?![\d.])", state.config):
                 continue
             out.append(i)
             state = after
@@ -216,6 +216,9 @@ class ChangeService:
             out.append("Bu topluluk adını kullanan izleme programları switch'i göremez.")
         if i.kind == "ssh" and device.protocol.value == "telnet":
             out.append("SSH açıldıktan sonra cihazı düzenleyip bağlantı türünü SSH yapabilirsiniz.")
+        if i.kind == "mgmt_dhcp" and not device.serial:
+            out.append("Switch adresini modemden ya da ağdaki DHCP sunucusundan alır. Bağlantı kısa süre kopar, program switch'i yeni adresinde kendisi arar.")
+            out.append("Ağda DHCP sunucusu yoksa switch'e ulaşılamaz. Değişiklik o durumda kaydedilmez, switch'i kapatıp açınca eski adresi geri gelir.")
         if i.kind == "mgmt_ip":
             if i.address.ip.is_loopback and not self.simulation:
                 raise Unsupported("127.x.x.x adresi bir cihaza verilemez.")
@@ -398,13 +401,11 @@ class ChangeService:
     def _locate(self, device: Device, driver: SwitchDriver, exp: Optional[_Expected]) -> str:
         """DHCP'ye geçen switch'i bulur. Aynı adresi geri almış olabilir, önce ona bakılır."""
         mac = exp.before.facts.mac if exp else device.mac
-        try:
-            with socket.create_connection((device.host, device.port), timeout=2):
-                return device.host
-        except OSError:
-            pass
+        if reachable(device, self.devices.secrets(device)[0], 2):
+            return device.host
+        others = {d.host for d in self.devices.store.list() if d.id != device.id}  # aynı seriden iki switch'in MAC'i yakın olabilir
         for ip in self.finder(mac, device.host) if mac else []:
-            if ip != device.host:
+            if ip != device.host and ip not in others:
                 log.info("%s yeni adreste bulundu: %s", device.name, ip)
                 return ip
         raise ConnectTimeout("Switch ağda bulunamadı.")

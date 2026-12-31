@@ -98,6 +98,8 @@ class LiveService:
 
     def _run(self, device_id: str, w: _Watch) -> None:
         lock, detail, fails = self.devices.lock(device_id), 0.0, 0
+        links: dict[str, bool] = {}
+        again = 0.0
         try:
             while time.monotonic() - w.asked < self.idle:
                 device = self.devices.store.get(device_id)
@@ -107,9 +109,15 @@ class LiveService:
                     time.sleep(0.5)
                     continue
                 try:
-                    want = time.monotonic() - detail > self.detail_every
+                    want = time.monotonic() - detail > self.detail_every or 0 < again < time.monotonic()
                     self._read(device, w, want)
                     detail, fails = time.monotonic() if want else detail, 0
+                    again = 0.0 if want else again
+                    state = self.devices.live(device_id).state
+                    now = {p.name: p.link for p in state.links()} if state else {}
+                    if links and now != links:  # kablo oynadı: cihazın adresi birkaç saniyede öğrenilir
+                        again = time.monotonic() + 3
+                    links = now
                 except (AppError, OSError, EOFError, ReadException) as e:
                     self._close(w)
                     fails += 1

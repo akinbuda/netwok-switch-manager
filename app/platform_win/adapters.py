@@ -31,6 +31,8 @@ class Adapter:
     dhcp: bool = False
     gateway: bool = False
     """Varsayılan ağ geçidi var: bu kart gerçek bir ağa bağlı demektir."""
+    router: str = ""
+    """Ağ geçidinin (modemin) adresi."""
 
     @property
     def real_ips(self) -> list[IPv4Interface]:
@@ -110,7 +112,7 @@ def _query() -> list[dict[str, Any]]:
     return powershell_json("Get-NetAdapter | ForEach-Object { $i=$_; [pscustomobject]@{ Name=$i.Name; Desc=$i.InterfaceDescription; "
                                    "Index=$i.ifIndex; Virtual=[bool]$i.Virtual; Media=[string]$i.NdisPhysicalMedium; "
                                    "Dhcp=[string](Get-NetIPInterface -InterfaceIndex $i.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).Dhcp; "
-                                   "Gw=[bool](Get-NetRoute -InterfaceIndex $i.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue) } }")
+                                   "Gw=[string](Get-NetRoute -InterfaceIndex $i.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object -First 1).NextHop } }")
 
 
 def list_adapters(quick: bool = False) -> list[Adapter]:
@@ -127,6 +129,7 @@ def list_adapters(quick: bool = False) -> list[Adapter]:
                 if r := by_name.get(a.name):
                     a.id, a.description = str(r["Index"]), r["Desc"] or ""
                     a.dhcp, a.gateway = r["Dhcp"] == "Enabled", bool(r["Gw"])
+                    a.router = r["Gw"] if isinstance(r["Gw"], str) and r["Gw"] != "0.0.0.0" else ""
                     a.wired = not (r["Virtual"] or _SOFT.search(f"{a.name} {a.description}"))
             items = [a for a in items if a.name in by_name]
         except (AppError, KeyError, TypeError, ValueError) as e:

@@ -1,0 +1,4 @@
+{% if p %}<section class="block" id="packet-detail"><h2>Paket {{ p.no }}: {{ p.proto }}</h2><p class="quiet">{{ p.info }}</p>
+<div class="columns">{% for title, rows in p.layers %}<div><h3>{{ title }}</h3><table class="list compact"><tbody>{% for k, v in rows %}<tr><td>{{ k }}</td><td class="mono">{{ v }}</td></tr>{% endfor %}</tbody></table></div>{% endfor %}</div>
+<details open><summary>Ham veri ({{ p.raw|length }} bayt)</summary><pre class="cli">{{ dump }}</pre></details></section>
+{% else %}<p class="none">Bu paket artık bellekte yok.</p>{% endif %}

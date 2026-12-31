@@ -1,16 +1,17 @@
 """Npcap üzerinden pasif dinleme. Scapy yalnızca burada ve gerektiğinde yüklenir."""
 from __future__ import annotations
 
+import socket
 import sys
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from ..core.errors import AppError, NpcapMissing
 from ..core.logging_setup import log
 from ..platform_win.adapters import Adapter
 from ..platform_win.checks import has_npcap
-from .frames import Heard, parse
+from .frames import Heard, mac_text, parse
 
 BPF = ("ether proto 0x88cc or ether proto 0x0806 or ether dst 01:00:0c:cc:cc:cc or ether dst 01:80:c2:00:00:00 "
        "or udp port 5678 or udp port 67 or udp port 68")
@@ -65,14 +66,15 @@ class Capture:
 class Tap:
     """Yayın paketlerini ham okur ve deneme paketi gönderir. Fırtınada paket çözümlemeye vakit yoktur."""
 
-    def __init__(self, adapter: Adapter, on_frame: Callable[[bytes, float], None]) -> None:
+    def __init__(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> None:
+        """every: yalnızca yayın değil, karta ulaşan bütün paketler."""
         from scapy.error import Scapy_Exception
 
         iface = _iface(adapter)
         from scapy.config import conf
 
         try:
-            self._sock = conf.L2socket(iface=iface, filter="ether broadcast or ether multicast", promisc=True)
+            self._sock = conf.L2socket(iface=iface, filter=None if every else "ether broadcast or ether multicast", promisc=True)
         except (Scapy_Exception, OSError) as e:
             raise AppError(f"Ağ kartı dinlenemedi: {e}", hint="Programı sağ tıklayıp Yönetici olarak çalıştırın ve yeniden deneyin.") from e
         self._on, self._stop, self.failure = on_frame, threading.Event(), ""
@@ -92,7 +94,7 @@ class Tap:
                     self._on(bytes(data), time.time())
         except Exception as e:  # kart çıkarılınca sürücü çeşitli türlerde hata verir
             if not self._stop.is_set():
-                log.warning("Loop dinlemesi kesildi: %s", e)
+                log.warning("Paket dinlemesi kesildi: %s", e)
                 self.failure = str(e) or type(e).__name__
         finally:
             self._sock.close()
@@ -108,3 +110,26 @@ class Tap:
     def stop(self) -> None:
         self._stop.set()
         self._thread.join(2)
+
+
+def ask_arp(adapter: Adapter, ips: Sequence[str], wait: float = 1.5) -> dict[str, str]:
+    """IP -> MAC. Bilgisayarın adresi o ağda olmasa da aynı kablodaki cihaz yanıt verir; hiçbir ayar değişmez."""
+    iface = _iface(adapter)
+    from scapy.config import conf
+    from scapy.packet import Raw
+
+    mac, got = bytes.fromhex(adapter.mac.replace(":", "")), {}
+    sock = conf.L2socket(iface=iface, filter="arp", promisc=False)
+    try:
+        for ip in ips:  # gönderen adresi 0.0.0.0: kimsenin ARP tablosu değişmez
+            sock.send(Raw(b"\xff" * 6 + mac + b"\x08\x06\0\x01\x08\0\x06\x04\0\x01" + mac + bytes(10) + socket.inet_aton(ip) + bytes(18)))
+        end = time.monotonic() + wait
+        while (left := end - time.monotonic()) > 0:
+            if not type(sock).select([sock], left):
+                continue
+            data = sock.recv_raw()[1]
+            if data and len(data) >= 42 and data[12:14] == b"\x08\x06" and data[20:22] == b"\0\x02" and data[32:38] == mac:
+                got[socket.inet_ntoa(data[28:32])] = mac_text(data[22:28])
+    finally:
+        sock.close()
+    return {ip: m for ip, m in got.items() if ip in ips}

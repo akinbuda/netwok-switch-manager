@@ -364,6 +364,38 @@ document.addEventListener('focusout', tipOff);
 document.addEventListener('scroll', tipOff, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') tipOff(); });
 
+document.addEventListener('change', e => {
+  if (e.target.id !== 'ip-how') return;
+  const dhcp = e.target.value === 'dhcp';
+  $('#ip-fixed').hidden = $('#ip-fixed').disabled = dhcp;
+  $('#ip-dhcp').hidden = !dhcp;
+});
+// Paket izleme: süzgeç düğmeleri, dondurma, açık bölümün korunması.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-packet-filter]');
+  if (!b) return;
+  const box = $('#packet-filter [name=q]');
+  box.value = b.dataset.packetFilter;
+  $('#freeze').checked = false;
+  htmx.trigger('#packet-filter', 'submit');
+  box.scrollIntoView({ block: 'center' });
+});
+let paused = false;
+document.addEventListener('htmx:confirm', e => {
+  if (e.target.id !== 'packet-live' || !$('#freeze')?.checked) return;
+  e.preventDefault();
+  if (!paused) { paused = true; $('#freeze').addEventListener('change', () => { paused = false; e.detail.issueRequest(true); }, { once: true }); }
+});
+let kept = false, listAt = 0;
+document.addEventListener('htmx:beforeSwap', e => { if (e.target.id === 'packets') { kept = !!$('.talks')?.open; listAt = $('.packet-list')?.scrollTop || 0; } });
+document.addEventListener('htmx:afterSwap', e => {
+  if (e.target.id === 'packets') { if ($('.talks')) $('.talks').open = kept; if ($('.packet-list')) $('.packet-list').scrollTop = listAt; }
+  if (e.target.id === 'packet' || e.target.id === 'modem-plan') e.target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+// Canlı harita yenilenince kaydırma yeri korunur.
+let mapAt = [0, 0];
+document.addEventListener('htmx:beforeSwap', e => { const m = e.target.id === 'map' && $('.map'); if (m) mapAt = [m.scrollLeft, m.scrollTop]; });
+document.addEventListener('htmx:afterSwap', e => { const m = e.target.id === 'map' && $('.map'); if (m) [m.scrollLeft, m.scrollTop] = mapAt; });
 // Kablo yardımcısı: yazılan port kabul edilince kutu bir sonraki için boşalır.
 document.addEventListener('htmx:afterSwap', e => {
   if (e.target.id === 'cable-error' && !e.target.firstElementChild) { $('#cable-form').reset(); $('#cable-form input').focus(); }

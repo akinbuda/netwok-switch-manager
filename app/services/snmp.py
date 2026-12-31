@@ -40,6 +40,10 @@ def enc_int(v: int, tag: int = 2) -> bytes:
     return _tlv(tag, v.to_bytes(max(1, v.bit_length() // 8 + 1), signed=True))
 
 
+def enc_ip(v: bytes) -> bytes:
+    return _tlv(0x40, v)
+
+
 def enc_oid(oid: Oid) -> bytes:
     out = bytearray([oid[0] * 40 + oid[1]])
     for n in oid[2:]:

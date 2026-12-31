@@ -21,6 +21,7 @@
 {% elif job.stage == 'running' %}<p class="live">Uygulanıyor: {{ job.count('saved') }} cihaz tamam, {{ left }} cihaz sırada.</p>
   <p class="actions"><button class="btn bad" hx-post="{{ u }}/durdur" hx-target="#job" {% if job.cancel %}disabled{% endif %}>{{ 'Bu cihazdan sonra durulacak' if job.cancel else 'Durdur' }}</button></p>
 {% elif job.stage == 'done' %}<div class="notice ok"><strong>{{ job.message or job.count('saved') ~ ' cihaz tamamlandı ve kalıcı kaydedildi.' }}</strong></div>
+{% if job.moves %}<p>Switch'ler listede yeni adresleriyle duruyor. Bilgisayara geçici adres eklediyseniz işiniz bitince <a href="/modem">Modem ve IP düzeni</a> sayfasından kaldırın.</p>{% endif %}
 {% else %}<div class="notice {{ 'bad' if job.count('failed') else 'warn' }}" role="alert"><strong>{{ job.message }}</strong>
   <p>{{ job.count('saved') }} cihaz tamamlandı, {{ job.count('skipped') }} cihaza dokunulmadı.</p>
   {% if job.count('skipped') %}<p class="actions"><button class="btn" hx-post="{{ u }}/yeniden" hx-target="#job">Dokunulmayan cihazlar için yeniden hazırla</button></p>{% endif %}</div>{% endif %}

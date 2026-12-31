@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Modem ve IP düzeni · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Modem ve IP düzeni</h1>
+<p class="quiet">Ağa takılı modemleri bulur, sonra bütün switch'lerinizi seçtiğiniz modemin IP bloğunda sıralar.</p>
+{% if not npcap %}<div class="notice warn"><strong>Npcap kurulu değil</strong><p>Modem yine aranır. Farklı IP bloğunda olan ve IP dağıtmayan modemler ise yalnızca Npcap ile bulunur (npcap.com).</p></div>{% endif %}
+<div id="modems">{% include "_modems.html" %}</div>
+<div id="modem-plan" aria-live="polite"></div>
+{% endblock %}

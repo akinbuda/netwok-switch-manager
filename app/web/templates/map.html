@@ -4,9 +4,10 @@
 {% block main %}
 <h1>Ağ haritası</h1>
 <p class="quiet">Ağı tarar; listenizde olmayan switch'leri ve bağlı cihazları da çizer. Şifre denemez, ayar değiştirmez.{% if count %} Kayıtlı {{ count }} switch kendi bilgileriyle okunur.{% endif %}</p>
-<form class="inline" hx-post="/harita" hx-target="#map" hx-disabled-elt="find button">
+<form class="inline" id="map-range" hx-post="/harita" hx-target="#map" hx-disabled-elt="find button">
   <label>Taranacak ağ {{ tip('Birden fazla ağı virgülle ayırın. Boş bırakırsanız yalnızca listenizdeki switch\'ler okunur.') }}<input name="aralik" value="{{ networks }}" placeholder="192.168.1.0/24" autocomplete="off"></label>
-  <button class="btn primary">Haritayı çıkar</button>
+  <button class="btn primary">Ağı yeniden tara</button>
 </form>
+<div hx-get="/harita/canli" hx-trigger="every 3s" hx-target="#map" hx-include="#map-state"></div>
 <div id="map">{% include "_map.html" %}</div>
 {% endblock %}

@@ -1,0 +1,15 @@
+<div {% if search.running %}hx-get="/modem/durum" hx-trigger="load delay:700ms" hx-target="#modems"{% endif %}>
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if leftovers %}<div class="notice warn"><strong>Bilgisayarda geçici ağ ayarı var</strong><p>{{ leftovers|join(', ') }}</p><p>İşiniz bitince kaldırın. Program kapanırken de kaldırılır.</p><p class="actions"><button type="button" class="btn" hx-post="/modem/temizle" hx-target="#modems" hx-disabled-elt="this">Geçici ayarları kaldır</button></p></div>{% endif %}
+{% if search.running %}<p class="live" role="status">{{ search.step }}…</p>
+{% else %}
+<p class="actions"><button type="button" class="btn{{ '' if search.found else ' primary' }}" hx-post="/modem/ara" hx-target="#modems" hx-disabled-elt="this">{{ 'Yeniden ara' if search.found is not none else 'Modemleri ara' }}</button></p>
+{% if search.error %}<div class="notice bad" role="alert"><strong>{{ search.error.detail or search.error.title }}</strong>{% if search.error.hint %}<p>{{ search.error.hint }}</p>{% endif %}</div>
+{% elif search.found %}<div class="scroll"><table class="list"><thead><tr><th>Modem</th><th>Adresi</th><th>IP bloğu</th><th>Nasıl bulundu</th><th></th></tr></thead><tbody>{% for m in search.found %}<tr><td><strong>{{ m.name or m.vendor or 'Adı okunamadı' }}</strong>{% if m.mac %}<span class="sub mono">{{ m.mac }}{% if m.name and m.vendor %} · {{ m.vendor }}{% endif %}</span>{% endif %}</td>
+<td class="mono"><a href="http://{{ m.ip }}" target="_blank" rel="noreferrer">{{ m.ip }}</a></td><td class="mono">{{ m.network }}{% if not m.sure %}<span class="sub">varsayılan büyüklük</span>{% endif %}</td><td>{{ m.how|join(', ') }}{% if not m.reachable %}<span class="sub">Bilgisayarınız bu IP bloğunda değil</span>{% endif %}</td>
+<td class="row-actions"><button type="button" class="btn primary" hx-post="/modem/sirala" hx-vals='{{ {"ip": m.ip}|tojson }}' hx-target="#modem-plan" hx-disabled-elt="this" {% if not count %}disabled{% endif %}><span class="idle">Switch'leri bu ağda sırala</span><span class="busy">Boş adresler aranıyor…</span></button></td></tr>{% endfor %}</tbody></table></div>
+{% if search.found|length > 1 %}<p class="quiet">Aynı kabloda birden çok modem IP dağıtıyorsa cihazlar rastgele birinden adres alır. Kullanmadığınız modemin DHCP'sini kapatın.</p>{% endif %}
+{% if not count %}<p class="none">Sıralanacak switch yok. Önce <a href="/cihaz/yeni">switch ekleyin</a>.</p>{% endif %}
+{% elif search.found is not none %}<p class="none">Modem bulunamadı. Bilgisayar modemle aynı switch'e takılı mı, modem açık mı kontrol edin. Modem başka bir VLAN'daysa burada görünmez.</p>
+{% endif %}{% endif %}
+</div>

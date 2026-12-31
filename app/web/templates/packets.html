@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Trafik ve paket izleme · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Trafik ve paket izleme</h1>
+<p class="quiet">Bilgisayarın ağ kartına gelen paketleri canlı gösterir: kim, kiminle, ne konuşuyor. Ağa hiçbir şey göndermez, paketler yalnızca bellekte tutulur.</p>
+{% if blocked %}<div class="notice warn"><strong>{{ blocked.detail or blocked.title }}</strong><p>{{ blocked.hint or 'Paket izleme için Npcap gerekir. npcap.com adresinden kurup programı yeniden açın.' }}</p></div>{% endif %}
+<form class="inline" hx-post="/paket/basla" hx-target="#packets" hx-disabled-elt="find button">
+  <label>Ağ kartı<select name="adapter">{% for a in cards %}<option value="{{ a.id }}">{{ a.name }}{{ '' if a.up else ' (kablo takılı değil)' }}{% if a.description %} · {{ a.description }}{% endif %}</option>{% else %}<option value="">Kablolu kart bulunamadı</option>{% endfor %}</select></label>
+  <button class="btn primary"><span class="idle">İzlemeyi başlat</span><span class="busy">Başlıyor…</span></button>
+</form>
+<form class="inline" id="packet-filter" hx-get="/paket/canli" hx-target="#packets" hx-trigger="submit, input changed delay:400ms from:find input[name=q]">
+  <label class="wide">Süzgeç {{ tip('Boşlukla ayrılan her sözcük aranır: IP, MAC, port numarası, protokol. Örnek: "dns 10.10.0.50", "443", "vlan 20". Başına ! koyarsanız o paketler gizlenir: "!arp".') }}<input name="q" maxlength="200" autocomplete="off" placeholder="10.10.0.50 dns"></label>
+  <label class="check sound"><input type="checkbox" id="freeze"> Listeyi dondur</label>
+</form>
+<div id="packets">{% include "_packets.html" %}</div>
+<div id="packet" aria-live="polite"></div>
+<section class="block">
+  <h2>Switch portlarının trafiği</h2>
+  <p class="quiet">Kayıtlı switch'lerin port sayaçları okunur, en yoğun portlar üstte görünür. Hattı kimin doldurduğunu bulmak için kullanın.</p>
+  {% if count %}<div id="busy-ports"><button type="button" class="btn" hx-get="/paket/portlar" hx-target="#busy-ports">Port trafiğini izle</button></div>{% else %}<p class="none">Listede switch yok.</p>{% endif %}
+</section>
+<section class="block">
+  <h2>Başka bir cihazın paketlerini görmek</h2>
+  <p>Switch, her paketi yalnızca ilgili porta gönderir. Bu yüzden bilgisayarınız kendi trafiğini ve yayın paketlerini görür. Başka bir portu izlemek için o portu bilgisayarınızın portuna aynalayın:</p>
+  <ol class="how">
+    <li>Aşağıdan switch'i açın, <strong>Gelişmiş ayarlar</strong> sekmesinde <strong>Port aynalama (mirror)</strong> satırındaki düğmeye basın.</li>
+    <li>İzlenecek portu ve bilgisayarınızın takılı olduğu portu seçip uygulayın.</li>
+    <li>Bu sayfaya dönüp izlemeyi başlatın. İşiniz bitince aynalamayı kaldırın.</li>
+  </ol>
+  {% if mirrors %}<p class="actions">{% for d in mirrors[:12] %}<a class="btn" href="/cihaz/{{ d.id }}">{{ d.name }}</a>{% endfor %}</p>{% else %}<p class="none">Listenizde programdan aynalama ayarlanabilen switch yok. D-Link Smart modellerde web arayüzündeki Port Mirroring sayfasını kullanın.</p>{% endif %}
+  <p class="quiet">Yalnızca yönetim yetkiniz olan ağlarda kullanın. Şifreli bağlantıların (HTTPS, SSH) içeriği okunamaz, yalnızca kimin kiminle konuştuğu görünür.</p>
+</section>
+{% endblock %}

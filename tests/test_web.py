@@ -20,13 +20,27 @@ from app.web.server import create_app
 
 
 @pytest.fixture
+def office(tmp_path):
+    """Sahte ağ kartı ve modemleri olan web arayüzü."""
+    from app.simulator.netlab import SimLab
+
+    lab = SimLab()
+    yield make_web(tmp_path, lab=lab)
+    lab.close()
+
+
+@pytest.fixture
 def web(tmp_path):
+    return make_web(tmp_path)
+
+
+def make_web(tmp_path, **kw):
     paths = DataPaths(tmp_path)
     setup_logging(paths.log_file)
     svc = DeviceService(paths, DeviceStore(paths.db), MemoryCredentials(), Registry())
     ch = ChangeService(svc, BackupStore(paths.backups), simulation=True)
     ch.reconnect_seconds = 1
-    c = TestClient(create_app(svc, "anahtar-123", changes=ch), base_url="http://127.0.0.1:9")
+    c = TestClient(create_app(svc, "anahtar-123", changes=ch, **kw), base_url="http://127.0.0.1:9")
     c.svc = svc
     return c
 

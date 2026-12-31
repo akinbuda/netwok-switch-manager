@@ -19,6 +19,7 @@ from ..core.models import Device
 from ..discovery.factory_ips import Found
 from ..discovery.frames import Heard, parse, parse_dhcp
 from ..platform_win.adapters import Adapter, ComPort
+from ..provisioning.modems import Modem
 from ..provisioning.dhcp import ACK, DISCOVER, OFFER, REQUEST, Lease, LeasePool, dhcp_request
 from ..transport.serial_link import VIRTUAL
 from .devices import SimDevice, make_config
@@ -120,6 +121,53 @@ class SimTap:
         self._stop.set()
 
 
+class SimTraffic:
+    """Küçük bir ofisin trafiği; paket izleme sayfası için gerçek biçimde paketler."""
+
+    def __init__(self, on_frame: Callable[[bytes, float], None]) -> None:
+        self.failure, self._on, self._stop = "", on_frame, threading.Event()
+        threading.Thread(target=self._go, daemon=True).start()
+
+    def send(self, frame: bytes) -> None: ...
+
+    def _go(self) -> None:
+        me, modem, camera, nvr = "02:00:00:00:00:01", "50:c7:bf:11:22:33", "3c:ef:8c:01:02:03", "3c:ef:8c:0a:0b:0c"
+        hello = b"\x16\x03\x01\0\x57\x01\0\0\x53\x03\x03" + bytes(32) + b"\0\0\x02\x13\x01\x01\0\0\x28\0\0\0\x0f\0\x0d\0\0\x0awww.meb.tr" + b"\0\x15\0\x11" + bytes(17)
+        dns = b"\x12\x34\x01\0\0\x01\0\0\0\0\0\0\x03www\x03meb\x02tr\0\0\x01\0\x01"
+        quiet = [
+            ip_frame(me, modem, "10.10.0.50", "10.10.0.1", 17, struct.pack("!4H", 51000, 53, 8 + len(dns), 0) + dns),
+            ip_frame(me, modem, "10.10.0.50", "192.0.2.10", 6, tcp(51001, 443, 0x18, hello)),
+            arp_frame("00:1b:78:31:32:33", "10.10.0.30", "10.10.0.1"),
+            arp_frame("00:21:5a:41:42:43", "10.10.0.30", "10.10.0.1"),
+            lldp_frame(DLINK_MAC, "Kat-1", "DGS-1210-28", "10.10.0.22"),
+            udp_frame(BDCOM_MAC, 68, 67, dhcp_request(BDCOM_MAC, DISCOVER, "BDCOM S2900")),
+            ip_frame(me, modem, "10.10.0.50", "10.10.0.1", 1, b"\x08\0\0\0\0\x01\0\x01" + bytes(32)),
+            bpdu_frame(DLINK_MAC, DLINK_MAC, 1),
+        ]
+        beat = 0
+        while not self._stop.wait(0.05):
+            now, beat = time.time(), beat + 1
+            for n in range(3 + beat // 20 % 5):  # kamera görüntüsü, dalgalı
+                self._on(ip_frame(camera, nvr, "10.10.0.40", "10.10.0.41", 6, tcp(554, 40000, 0x10, bytes(1200)), beat * 8 + n), now)
+            if beat % 6 == 0:
+                self._on(quiet[beat // 6 % len(quiet)], now)
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
+def tcp(sport: int, dport: int, flags: int, data: bytes) -> bytes:
+    return struct.pack("!HHIIBBHHH", sport, dport, 1, 1, 0x50, flags, 64240, 0, 0) + data
+
+
+def ip_frame(src: str, dst: str, a: str, b: str, proto: int, data: bytes, ident: int = 1) -> bytes:
+    return _mac(dst) + _mac(src) + b"\x08\0" + struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(data), ident & 0xFFFF, 0, 64, proto, 0, socket.inet_aton(a), socket.inet_aton(b)) + data
+
+
+def arp_frame(mac: str, ip: str, asked: str) -> bytes:
+    return b"\xff" * 6 + _mac(mac) + b"\x08\x06\0\x01\x08\0\x06\x04\0\x01" + _mac(mac) + socket.inet_aton(ip) + bytes(6) + socket.inet_aton(asked) + bytes(18)
+
+
 class SimLab:
     simulated = True
 
@@ -144,6 +192,7 @@ class SimLab:
             srv.peers, other.peers = [other], [srv]
         self.servers = [*self.net.values(), *self.consoles.values()]
         self._joined: list[str] = []
+        self.modem_wait = 0.5
 
     @staticmethod
     def _serve(dev: SimDevice, protocol: str) -> SimServer:
@@ -176,7 +225,9 @@ class SimLab:
         return _Task([(1.0, hear(udp_frame(BDCOM_MAC, 68, 67, dhcp_request(BDCOM_MAC, DISCOVER, "BDCOM S2900")))),
                       (1.0, hear(lldp_frame(DLINK_MAC, "", "DGS-3120-24TC Gigabit Ethernet Switch", ip)))])
 
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None]) -> "SimTap":
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> "SimTap | SimTraffic":
+        if every:
+            return SimTraffic(on_frame)
         self._tap = SimTap(adapter, on_frame, self.loopy)
         return self._tap
 
@@ -237,6 +288,16 @@ class SimLab:
         if only != "firewall":
             self._joined.clear()
         return []
+
+    def modems(self, progress: Callable[[str], None]) -> list[Modem]:
+        for text in ("Bilgisayarın ağ geçidine bakılıyor", "Ağdaki DHCP sunucuları soruluyor", "Modemlerin adları okunuyor"):
+            progress(text)
+            time.sleep(self.modem_wait)
+        return [Modem("127.0.210.1", "127.0.210.1/24", "50:c7:bf:11:22:33", "TP-Link", "Archer C6 (simülasyon)", ["Bu ağa IP dağıtıyor"], "127.0.210.100", reachable=True, sure=True),
+                Modem("192.168.1.1", "192.168.1.1/24", "88:5d:fb:44:55:66", "Zte Corporation", "", ["Farklı IP bloğunda, kablodan bulundu"], "", reachable=False)]
+
+    def in_reach(self, net: IPv4Interface) -> bool:
+        return net.ip.is_loopback
 
     def join(self, near: str, target: IPv4Interface) -> str:
         text = f"Ethernet (simülasyon): {target.network.network_address + 200}/{target.network.prefixlen}"

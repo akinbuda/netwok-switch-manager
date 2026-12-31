@@ -147,3 +147,87 @@ def test_page(web):
     assert "<svg" in t and "Yalnızca switch" in t and "node panel" in t
     assert "node panel" not in web.get("/harita/durum?cihaz=0").text
 
+
+
+# --- LLDP kapalıyken bağlantılar ------------------------------------------------------------------------------------
+def net_of(cables, plugged, talk):
+    """Gerçek switch'lerin öğrenmesini taklit eder. cables: (a, pa, b, pb); plugged: mac -> (switch, port); talk: konuşan (kaynak, hedef) çiftleri."""
+    near = {}
+    for a, pa, b, pb in cables:
+        near.setdefault(a, []).append((pa, b, pb))
+        near.setdefault(b, []).append((pb, a, pa))
+    table = {}
+
+    def way(a, b, seen=()):
+        if a == b:
+            return []
+        for p, o, q in near.get(a, []):
+            if o not in seen and (rest := way(o, b, (*seen, a))) is not None:
+                return [(a, p, o, q), *rest]
+        return None
+
+    for src, dst in talk:
+        (sa, pa), (sb, _) = plugged[src], plugged[dst]
+        table.setdefault(sa, {})[src] = pa
+        for _, _, o, q in way(sa, sb):
+            table.setdefault(o, {})[src] = q
+    return table
+
+
+@pytest.mark.parametrize("cables", [
+    [("A", "24", "B", "1"), ("B", "2", "C", "1")],  # bilgisayar uçta, zincir
+    [("A", "23", "B", "1"), ("A", "24", "C", "1")],  # bilgisayar ortada, yıldız
+    [("A", "24", "B", "1"), ("B", "2", "C", "1"), ("C", "2", "D", "1"), ("B", "3", "E", "9")],
+])
+def test_wiring_is_found_without_lldp(cables):
+    """Yalnızca bilgisayar switch'lerle konuşur: B, A'nın adresini hiç görmez; yön bilgisayarın adresinden bulunur."""
+    names = sorted({x for c in cables for x in (c[0], c[2])})
+    mac = {n: f"00:11:22:33:{ord(n):02x}:00" for n in names}
+    plugged = {pc(1): ("A", "5"), **{mac[n]: (n, "CPU") for n in names}}
+    tables = net_of(cables, plugged, [t for n in names for t in ((pc(1), mac[n]), (mac[n], pc(1)))])
+    own = []
+    for n in names:
+        d, st, _ = sw(n)
+        own.append((d, st, Diag(neighbors=[], macs=[MacEntry(mac=m, port=p, vlan=1) for m, p in tables.get(n, {}).items() if p != "CPU"])))
+    got = {frozenset([(a, p.split(" – ")[0]), (b, p.split(" – ")[1])]) for a, b, p, guess in links(draw(own)) if guess}
+    assert got == {frozenset([(a, pa), (b, pb)]) for a, pa, b, pb in cables}
+
+
+def test_guesses_never_make_a_ring():
+    macs = {n: f"00:11:22:33:{ord(n):02x}:00" for n in "ABCD"}
+    own = [sw(n, macs=[(m, str(ord(o) % 4)) for o, m in macs.items() if o != n]) for n in "ABCD"]
+    assert len(draw(own).cables) == 3
+
+
+def test_plugging_is_seen_without_refresh(web, monkeypatch):
+    from app.services.live import LiveService
+
+    monkeypatch.setattr(LiveService, "every", 0.3)
+    login(web)
+    sim = fleet.cisco()
+    i = add(web, sim, name="Depo")
+    web.post(f"/cihaz/{i}/baglan")
+    assert web.get("/harita/canli").status_code == 204
+    web.post("/harita", data={"aralik": ""})
+
+    def ask(want, sec=25, v="1"):
+        end, t = time.time() + sec, ""
+        while time.time() < end:
+            r = web.get("/harita/canli", params={"surum": v})
+            t = r.text if r.status_code == 200 else t
+            if want(t):
+                return t
+            time.sleep(0.2)
+        raise AssertionError(t[:1500])
+
+    ask(lambda t: "node panel" in t, v="0")
+    time.sleep(1.5)
+    names = list(sim.running.ports)
+    port, free = names[1], next(n for n, p in sim.running.ports.items() if not p.link)
+    sim.running.ports[port].link = False
+    t = ask(lambda t: "çıkarıldı" in t)
+    assert f"port {port}</strong>: çıkarıldı (" in t
+    leaves = web.app.state.topology.map.leaves
+    sim.running.ports[free].link = True
+    ask(lambda t: f"port {free}</strong>: takıldı (" in t)
+    assert web.app.state.topology.map.leaves == leaves + 1

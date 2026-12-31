@@ -106,7 +106,7 @@ def _web() -> str:
         try:
             # ProxyHandler({}): kurumsal vekil ayarı yerel adresi dışarı yollamasın
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(CookieJar()))
-            pages = ["/giris?anahtar=anahtar", "/", "/cihaz/yeni", "/ilk-kurulum", "/teshis", "/loop", "/toplu", "/firmware", "/sablonlar", "/port-profilleri", "/markalar", "/kayitlar", "/harita", "/uyarilar", "/oto-yedek", "/rapor", "/ayarlar", "/cihaz-listesi", "/degistir", "/toplu/ag-vlan",
+            pages = ["/giris?anahtar=anahtar", "/", "/cihaz/yeni", "/ilk-kurulum", "/teshis", "/loop", "/paket", "/modem", "/toplu", "/firmware", "/sablonlar", "/port-profilleri", "/markalar", "/kayitlar", "/harita", "/uyarilar", "/oto-yedek", "/rapor", "/ayarlar", "/cihaz-listesi", "/degistir", "/toplu/ag-vlan",
                      "/disa-aktar/envanter.xlsx", "/static/app.css", "/static/app.js", "/static/htmx.min.js", "/static/fonts/mona-latin.woff2"]
             for url in pages:
                 with opener.open(base + url, timeout=30) as r:

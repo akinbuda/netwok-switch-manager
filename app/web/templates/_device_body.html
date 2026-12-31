@@ -104,10 +104,12 @@
     <h2>Yönetim IP adresi</h2>
     <p class="quiet">Uygulanınca cihaza yeni adresten bağlanılır. Bağlanılamazsa değişiklik kalıcı kaydedilmez.</p>
     <label>Yönetim VLAN'ı<select name="vlan">{% for v in st.vlans.values()|sort(attribute='id') %}<option value="{{ v.id }}" {% if v.id in st.svis %}selected{% endif %}>{{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}</option>{% endfor %}</select></label>
-    <div class="pair"><label>Yeni IP adresi<input name="ip" class="mono" required placeholder="{{ d.host }}"></label>
+    {% if 'mgmt_dhcp' in p.commands %}<label>Adres nasıl verilsin?<select name="nasil" id="ip-how"><option value="sabit">Sabit adres yazacağım</option><option value="dhcp">Modemden otomatik alsın (DHCP)</option></select></label>
+    <p class="quiet" id="ip-dhcp" hidden>Switch adresini modemden alır, program yeni adresi kendisi bulur. Adres zamanla değişmesin diye modemde bu switch için adres sabitlemesi (rezervasyon) yapmanız iyi olur.</p>{% endif %}
+    <fieldset class="bare" id="ip-fixed"><div class="pair"><label>Yeni IP adresi<input name="ip" class="mono" required placeholder="{{ d.host }}"></label>
     <label>Alt ağ maskesi<select name="prefix" class="mono">{% for n, m in [(16,'255.255.0.0'),(20,'255.255.240.0'),(21,'255.255.248.0'),(22,'255.255.252.0'),(23,'255.255.254.0'),(24,'255.255.255.0'),(25,'255.255.255.128'),(26,'255.255.255.192'),(27,'255.255.255.224'),(28,'255.255.255.240'),(29,'255.255.255.248'),(30,'255.255.255.252'),(8,'255.0.0.0')] %}<option value="{{ n }}" {% if n == 24 %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label></div>
     <label>Ağ geçidi {{ tip('Cihaza başka ağlardan erişmek için gerekir. Boş bırakırsanız mevcut geçit değişmez.') }}<input name="gateway" class="mono" placeholder="{{ st.gateway or 'Değişmesin' }}"></label>
-    {% if simulation %}<p class="quiet">Simülasyonda deneme için bu cihazın ağından bir adres kullanın, örneğin <span class="mono">{{ d.host.rsplit('.', 1)[0] }}.50</span>. Başka bir ağ yazarsanız yeni adrese ulaşılamama durumunu görürsünüz.</p>{% endif %}
+    {% if simulation %}<p class="quiet">Simülasyonda deneme için bu cihazın ağından bir adres kullanın, örneğin <span class="mono">{{ d.host.rsplit('.', 1)[0] }}.50</span>. Başka bir ağ yazarsanız yeni adrese ulaşılamama durumunu görürsünüz.</p>{% endif %}</fieldset>
     <button class="btn primary">Listeye ekle</button>
   </form>{% endif %}
   </div>

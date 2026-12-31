@@ -1,6 +1,6 @@
 # Switch Aracı
 
-Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.5.0.
+Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.0.
 
 - [Programı çalıştırma](#programı-çalıştırma)
 - [.exe paketini üretme](#exe-paketini-üretme)
@@ -12,7 +12,7 @@
 
 Gerekenler: 64-bit Windows 10 veya 11. Python gerekmez.
 
-1. `SwitchAraci-2.5.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
+1. `SwitchAraci-2.6.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
    *Özellikler > Engellemeyi Kaldır > Tamam*. Bunu atlarsanız Windows paketteki dosyaları engelleyebilir ve program
    kendi penceresi yerine tarayıcıda açılır.
 2. ZIP'in **tamamını** bir klasöre çıkarın. `SwitchAraci.exe` tek başına çalışmaz, yanındaki `_internal` klasörü gerekir.
@@ -34,7 +34,7 @@ Program imzalı olmadığı için ilk açılışta Windows SmartScreen uyarabili
 ## .exe paketini üretme
 
 Windows'ta, [Python 3.13 64-bit](https://www.python.org/downloads/) kuruluyken **`paketle.bat`** dosyasına çift tıklayın.
-Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.5.0.zip` dosyasını hazırlar.
+Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.0.zip` dosyasını hazırlar.
 İlk seferde internet gerekir. PyInstaller başka işletim sisteminden Windows paketi üretemez.
 
 Denetim, paketin içinden gerçekten çalıştırarak şunlara bakar: Paramiko 3.5.1, bütün YAML profilleri, sahte cihazlara SSH ve
@@ -199,9 +199,34 @@ Kartta ayrıca iki kısa iş vardır. İkisi de önce komutları gösterip onay 
 
 Bu komutlar yalnızca simülatörde denendi. Aynı markanın bazı modelleri kablo testini desteklemez, program bunu söyler.
 
+## Modem bulma ve switch'leri aynı IP bloğunda sıralama
+
+*Modem ve IP düzeni* sayfasında **Modemleri ara** düğmesi ağa takılı modemleri bulur: bilgisayarın ağ geçidi, IP dağıtan (DHCP) cihazlar, UPnP duyuruları ve Npcap kuruluysa yaygın modem adresleri denenir.
+Modem başka bir IP bloğunda olsa da bulunur. Başka VLAN'daki modem görünmez.
+
+1. Modemin satırında **Switch'leri bu ağda sırala** düğmesine basın.
+2. Bilgisayar o ağda değilse program, onayınızla ağ kartına **geçici** bir adres ekler. Mevcut adresiniz silinmez, geçici olan aynı sayfadan veya program kapanınca kaldırılır. Yönetici yetkisi gerekir.
+3. Kayıtlı switch'lere sırayla boş adresler önerilir. Dolu adresler atlanır, tablodan düzeltebilirsiniz. Başlangıç adresini modemin DHCP aralığının dışında seçin.
+4. **Komutları hazırla** ile önizleyin. Önce tek switch'te denenir, onayınızdan sonra kalanlara geçilir, ilk sorunda durur. Yeni adresten bağlanılamayan switch'te değişiklik kaydedilmez.
+
+İsterseniz hepsini DHCP'ye de çevirebilirsiniz. Tek switch için: cihaz sayfası > *Temel ayarlar* > *Yönetim IP adresi* > *Modemden otomatik alsın (DHCP)*. Program switch'i yeni adresinde MAC'inden bulur.
+D-Link DGS-1210, DES-1210 ve DGS-1500 Smart modellerde IP ayarı SNMP ile yapılır. Adresin yeri modelde doğrulanamazsa hiçbir şey yazılmaz ve web arayüzüne yönlendirilirsiniz. DGS-1100'de IP yalnızca web arayüzünden değişir.
+
+## Paket izleme
+
+*Paket izleme* sayfası, bilgisayarın ağ kartına gelen paketleri canlı gösterir (Npcap gerekir): protokoller, en çok trafik üretenler, kimin kiminle konuştuğu ve paketlerin içeriği.
+
+- Süzgece IP, MAC, port numarası veya protokol yazın: `dns 10.10.0.50`, `443`, `vlan 20`. `!arp` yazarsanız ARP paketleri gizlenir.
+- IP çakışması, birden çok DHCP sunucusu ve yayın fırtınası kendiliğinden uyarı olarak çıkar.
+- **Wireshark dosyası olarak kaydet** süzgece uyan paketleri `.pcap` olarak verir. Bellekte son 20.000 paket tutulur.
+- Switch, başka cihazların paketlerini bilgisayarınıza göndermez. Onları görmek için o portu bilgisayarınızın portuna aynalayın (*Gelişmiş ayarlar* > *Port aynalama*).
+- *Switch portlarının trafiği* bölümü bütün kayıtlı switch'lerin en yoğun portlarını sıralar. Bunun için Npcap gerekmez.
+
 ## Ağ haritası, cihaz listesi ve rapor
 
 - **Ağ haritası:** ağı tarar, kayıtlı switch'leri okur ve kimin kime hangi porttan bağlı olduğunu çizer.
+  - Sayfa açıkken canlıdır: kayıtlı bir switch'te kablo takıp çıkardığınızda birkaç saniyede yenilenir ve hangi portta ne olduğu listelenir.
+  - LLDP kapalıysa bağlantı switch'lerin MAC tablolarından çıkarılır ve noktalı çizilir. Bunun için iki switch'ten en az birinin MAC tablosu okunabilmelidir.
   - Listenizde olmayan switch'ler kesik kutuyla görünür, tıklayınca eklenir. SNMP `public` okumasına açıklarsa bağlantıları ve arkalarındaki cihazlar da şifresiz okunur.
   - Bilgisayar, kamera, yazıcı gibi cihazlar takılı oldukları switch'in yanında port, ad ve IP ile listelenir. Port bilgisi, kayıtlı ya da SNMP'si açık bir switch'in MAC tablosundan gelir. Böyle bir switch yoksa cihazlar "Yeri bilinmeyen" kutusunda çıkar.
   - Tek portun arkasında üç veya daha çok cihaz varsa oraya "Switch veya AP olabilir" kutusu konur. Yönetilmeyen küçük switch'ler böyle fark edilir.
@@ -357,7 +382,7 @@ Cihaz sayfası > *Port profili*: portları tıklayın (aralık için Shift), pro
 4. İlk sorunda durur, kalan cihazlara dokunulmaz. Sorunlu cihazda uygulanmış komutlar geri alınmaz ama kaydedilmez.
 
 Kaydedilmemiş değişikliği veya bekleyen listesi olan cihazlar, konsol bağlantıları ve salt okunur markalar alınmaz.
-Yönetim IP'si toplu değiştirilemez. Şablonlarda kaydetme, silme, yeniden başlatma ve IP komutları reddedilir;
+Yönetim IP'leri buradan değil, *Modem ve IP düzeni* sayfasından toplu değiştirilir. Şablonlarda kaydetme, silme, yeniden başlatma ve IP komutları reddedilir;
 şablon sonucu otomatik doğrulanamaz, farkı kendiniz kontrol edin.
 
 ### Bütün ağa VLAN ekleme

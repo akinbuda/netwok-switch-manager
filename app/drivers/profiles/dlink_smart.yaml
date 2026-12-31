@@ -1,7 +1,7 @@
 id: dlink_smart
 vendor: D-Link
 label: D-Link DGS-1210 Smart (web arayüzlü, A-F sürümleri)
-note: 'SNMP ile yönetilir. Önce switch''in web arayüzünde SNMP''yi açın ve yazma yetkili (Read Write) bir topluluk adı ekleyin. Yönetim IP''si ve kullanıcılar web arayüzünden değiştirilir. Etikette /ME ya da H/W R1, R2 yazıyorsa onların seçeneğini kullanın.'
+note: 'SNMP ile yönetilir. Önce switch''in web arayüzünde SNMP''yi açın ve yazma yetkili (Read Write) bir topluluk adı ekleyin. Kullanıcılar web arayüzünden değiştirilir. Etikette /ME ya da H/W R1, R2 yazıyorsa onların seçeneğini kullanın.'
 verified: simulator
 driver: dlink_smart
 netmiko_type: none
@@ -28,8 +28,14 @@ commands:
   port_poe: port {{ port }} poe {{ 'enable' if enabled else 'disable' }}
   port_speed: port {{ port }} speed {{ speed }}
   dhcp_guard: dhcp_screening ports {{ untrusted | join(',') if enabled and untrusted else 'none' }}
+  # Resmî D-Link MIB'inden (sysIpAddrCfgMode). Yazmadan önce yeri, okunan adresle doğrulanır.
+  mgmt_dhcp: ip address dhcp
+  mgmt_ip: ip address {{ ip }}/{{ prefix }}{{ ' gateway ' ~ gateway if gateway else '' }}
   lag_create: lag {{ group }} ports {{ port_list }}
   lag_delete: lag {{ group }} ports none
+warnings:
+  mgmt_dhcp: Bazı yazılım sürümleri yeni adrese ancak kaydedip yeniden başlatınca geçer.
+  mgmt_ip: Bazı yazılım sürümleri yeni adrese ancak kaydedip yeniden başlatınca geçer.
 save: { command: save, success: Success }
 reboot: { command: reboot }
 diag:

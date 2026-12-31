@@ -53,8 +53,24 @@ def dhcp_request(mac: str, kind: int, vendor: str = "", xid: bytes = b"SIM1", wa
     return b"\x01\x01\x06\0" + xid + b"\0\0\x80\0" + b"\0" * 16 + bytes.fromhex(mac.replace(":", "")) + b"\0" * 202 + b"\x63\x82\x53\x63" + o + b"\xff"
 
 
+@dataclass(frozen=True)
+class Offer:
+    """Ağdaki bir DHCP sunucusunun önerdiği ayarlar. Öneri kabul edilmez."""
+
+    server: str
+    address: str
+    mask: str = ""
+    router: str = ""
+
+
 def find_other_server(source: str, if_index: int = 0, *, wait: float = 3, port: int = 68, to: tuple[str, int] = ("255.255.255.255", 67)) -> str:
     """Hatta DHCP isteği yayınlar; yanıt veren bir sunucu varsa adresini döndürür."""
+    return next((o.server for o in ask_offers(source, if_index, wait=wait, port=port, to=to, first=True)), "")
+
+
+def ask_offers(source: str, if_index: int = 0, *, wait: float = 3, port: int = 68, to: tuple[str, int] = ("255.255.255.255", 67), first: bool = False) -> list[Offer]:
+    """Yanıt veren bütün DHCP sunucuları; adresleri bilgisayarın ağından farklı olabilir."""
+    out: dict[str, Offer] = {}
     mac, xid = "02:" + ":".join(f"{b:02x}" for b in os.urandom(5)), os.urandom(4)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -71,12 +87,17 @@ def find_other_server(source: str, if_index: int = 0, *, wait: float = 3, port: 
                 data, addr = s.recvfrom(2048)
                 p = parse_dhcp(data)
                 if p and p.op == 2 and p.xid == xid:
-                    return str(addr[0])
+                    def ip(code: int, got: DhcpPacket = p) -> str:
+                        v = got.options.get(code, b"")
+                        return socket.inet_ntoa(v[:4]) if len(v) >= 4 else ""
+                    out.setdefault(str(addr[0]), Offer(str(addr[0]), socket.inet_ntoa(data[16:20]), ip(1), ip(3)))
+                    if first:
+                        break
         except socket.timeout:
             pass
         except OSError as e:  # denetlenemedi; çalışırken yapılan yabancı sunucu denetimi yine etkin
             log.warning("DHCP ön denetimi yapılamadı: %s", e)
-    return ""
+    return list(out.values())
 
 
 class LeasePool:

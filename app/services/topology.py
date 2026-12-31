@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 import threading
+import time
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -22,7 +24,8 @@ from ..discovery.factory_ips import Found
 from ..discovery.identify import vendor_of
 from ..discovery.netscan import surely_switch
 from .diagnostics import DiagService
-from .inventory import Row, merge, places
+from .inventory import Row, merge
+from .live import LiveService
 
 W, H, GAP_X, GAP_Y = 210, 58, 190, 26
 PANEL_W, HEAD, LINE = 380, 38, 22
@@ -42,6 +45,7 @@ class Leaf:
     name: str
     ip: str
     hint: str = ""
+    mac: str = ""
 
     @property
     def short_port(self) -> str:
@@ -270,6 +274,51 @@ class Survey:
 Stranger = tuple[Device, DeviceState, Diag, set[str]]
 
 
+def infer(tables: Mapping[str, Mapping[str, str]], macs: Mapping[str, Iterable[str]], links: Iterable[tuple[str, str]]) -> list[tuple[str, str, str, str]]:
+    """LLDP'siz bağlantılar, MAC tablolarından: (a, a portu, b, b portu). Bilinmeyen port boştur.
+
+    İki switch arasında üçüncüsü varsa, o ikisini farklı portlarında görür; bu çift doğrudan bağlı değildir.
+    Switch'ler birbirinin adresini çoğu zaman öğrenmez, o yüzden yön, iki tarafın da gördüğü cihazlardan bulunur.
+    """
+    port: dict[tuple[str, str], str] = {}
+    for x, seen in tables.items():
+        for y, own in macs.items():
+            if x != y and (p := next((seen[a] for a in own if a in seen), "")):
+                port[x, y] = p
+    for _ in range(2):  # ilk turda bulunan yön ikincisinde başka bir çifte yarayabilir
+        for (x, y), p in list(port.items()):
+            if y in tables and (y, x) not in port:
+                votes = Counter(tables[y][a] for a, q in tables[x].items() if q != p and a in tables[y])
+                if votes:
+                    port[y, x] = votes.most_common(1)[0][0]
+
+    def between(x: str, y: str) -> bool:
+        return any(z not in (x, y) and (z, x) in port and (z, y) in port and port[z, x] != port[z, y] for z in tables)
+
+    size = {x: Counter(seen.values()) for x, seen in tables.items()}
+    group = {k: k for k in macs}
+
+    def root(k: str) -> str:
+        while group.setdefault(k, k) != k:
+            k = group[k]
+        return k
+
+    for a, b in links:
+        group[root(a)] = root(b)
+    pairs = {tuple(sorted(k)) for k in port}
+    ranked = []
+    for a, b in pairs:
+        pa, pb = port.get((a, b), ""), port.get((b, a), "")
+        # İki yönü de bilinen çiftler önce; sonra arkasında en az cihaz olan, yani en yakın port.
+        ranked.append((between(a, b), not (pa and pb), min(size[x][p] for x, p in ((a, pa), (b, pb)) if p), a, b, pa, pb))
+    out = []
+    for _, _, _, a, b, pa, pb in sorted(ranked):  # araya girenler en sona kalır, yalnızca tablolar çelişirse kullanılır
+        if root(a) != root(b):
+            group[root(a)] = root(b)
+            out.append((a, pa, b, pb) if pa else (b, pb, a, pa))
+    return out
+
+
 def chart(items: Sequence[Item], seen: Sequence[tuple[Device, Optional[DeviceState], Diag]], strangers: Sequence[Stranger], net: Survey) -> Map:
     """build'e ek olarak: LLDP'siz switch'leri MAC tablosundan yerleştirir, uç cihazları portlarıyla ekler."""
     macs: dict[str, set[str]] = {d.id: {mac_hex(x) for x in got if x} for d, _, _, got in strangers}
@@ -281,27 +330,23 @@ def chart(items: Sequence[Item], seen: Sequence[tuple[Device, Optional[DeviceSta
     for n in m.nodes:
         if n.key not in macs:  # LLDP ile öğrenilen telefon, access point, okunamayan switch
             macs[n.key] = {x for x in (n.key[2:], mac_hex(net.arp.get(n.ip, ""))) if len(x) == 12}
-    where = {mac_hex(mac): at for mac, at in places(tables).items()}
-    far = {}  # (switch, port) -> kablonun ucundaki kutu
+    far: dict[tuple[str, str], str] = {}  # (switch, port) -> kablonun ucundaki kutu
     for k in m.links:
         for p, q in k.ports:
             far[k.a, p], far[k.b, q] = k.b, k.a
-    linked = {x for k in m.links for x in (k.a, k.b)}
     late: dict[tuple[str, str], list[str]] = {}
-    for n in list(m.nodes):
-        if n.key in linked:
+    for a, pa, b, pb in infer({d.id: {mac_hex(e.mac): e.port for e in g.macs or []} for d, _, g in tables}, macs, [(k.a, k.b) for k in m.links]):
+        up, down = far.get((a, pa), "") if pa else "", far.get((b, pb), "") if pb else ""
+        if up and up != b:  # LLDP bu portta başka birini gösteriyor: yeni switch onun arkasındadır
+            a, pa = up, ""
+        elif down and down != a:
+            b, pb = down, ""
+        if a == b:
             continue
-        at = next((where[x] for x in sorted(macs[n.key]) if x in where and where[x][0].id != n.key), None)
-        if at is None:
-            continue
-        d, hit = at
-        up = far.get((d.id, hit.port))
-        if up == n.key:
-            continue
-        m.links.append(Link(up or d.id, n.key, [("" if up else hit.port, "")], guess=True))
-        linked |= {n.key, d.id}
-        if not up:
-            late.setdefault((d.id, hit.port), []).append(n.key)
+        m.links.append(Link(a, b, [(pa, pb)], guess=True))
+        for key, other in (((a, pa), b), ((b, pb), a)):
+            if key[1]:
+                late.setdefault(key, []).append(other)
     far |= {k: v[0] for k, v in late.items() if len(v) == 1}
 
     known, ips = {x for v in macs.values() for x in v}, {n.ip for n in m.nodes if n.ip}
@@ -337,10 +382,10 @@ def _leaf(r: Row, port: str, about: Mapping[str, Found]) -> Leaf:
     title = f.banner.strip() if f else ""
     name = r.name or title or r.vendor or "Bilinmeyen cihaz"
     hint = [name, ", ".join(r.ips), r.mac, r.vendor, title if title != name else "", "Açık: " + ", ".join(f.services) if f and f.services else "", f"VLAN {r.vlan}" if r.vlan else ""]
-    return Leaf(port, name if len(name) <= 22 else name[:21] + "…", r.ips[0] if r.ips else "", " · ".join(dict.fromkeys(x for x in hint if x)))
+    return Leaf(port, name if len(name) <= 22 else name[:21] + "…", r.ips[0] if r.ips else "", " · ".join(dict.fromkeys(x for x in hint if x)), r.mac)
 
 
-class Counter(Protocol):
+class Progress(Protocol):
     done: int
 
 
@@ -355,7 +400,34 @@ class Job:
     step: str = ""
 
 
+@dataclass
+class Event:
+    """Harita açıkken bir porta kablo takıldı ya da çıkarıldı."""
+
+    device_id: str
+    device: str
+    port: str
+    up: bool
+    who: str = ""
+    at: str = field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
+
+
+@dataclass
+class Basis:
+    """Haritanın çizildiği okumalar; canlı izleme yalnızca değişeni tazeler."""
+
+    items: list[Item]
+    seen: list[tuple[Device, Optional[DeviceState], Diag]]
+    strangers: list[Stranger]
+    net: Survey
+    problems: list[str] = field(default_factory=list)
+
+
 Finder = Callable[[Sequence[str], Callable[[int], None]], Survey]
+
+
+def _shape(g: Diag) -> set[tuple[str, str]]:
+    return {(x.mac, x.port) for x in g.macs or []} | {(x.chassis or x.name, x.port) for x in g.neighbors or []}
 
 
 class TopologyService:
@@ -365,6 +437,16 @@ class TopologyService:
         self.map: Optional[Map] = None
         self.finder: Optional[Finder] = None
         """Ağı tarayan işlev; tarama sayfası kurulurken verilir."""
+        self.arp: Callable[[], dict[str, str]] = dict
+        self.wake: Callable[[Sequence[str]], None] = lambda hosts: None
+        """Adreslere küçük bir paket gönderir ki bilgisayar MAC adreslerini öğrensin."""
+        self.live: Optional[LiveService] = None
+        self.version = 0
+        self.events: deque[Event] = deque(maxlen=30)
+        self._basis: Optional[Basis] = None
+        self._hosts: Sequence[str] = ()
+        self._asked = 0.0
+        self._watching = False
         self._lock = threading.Lock()
 
     def start(self, hosts: Sequence[str] = ()) -> None:
@@ -374,11 +456,15 @@ class TopologyService:
                 return
             devices = [d for d in self.devices.store.list() if not d.serial]
             job = self.job = Job(len(devices), hosts=len(hosts))
+            self._hosts = hosts
+            for d in devices if self.live else ():
+                self.live.reset(d.id)  # type: ignore[union-attr]
         threading.Thread(target=self._run, args=(devices, hosts, job), daemon=True, name="topology").start()
 
     def _run(self, devices: list[Device], hosts: Sequence[str], job: Job) -> None:
         try:
             self.map = self.explore(devices, hosts, job)
+            self.version += 1
         except Exception:
             log.exception("Ağ haritası")
             job.step = "Harita çıkarılamadı. Ayrıntısı Kayıtlar sayfasında."
@@ -415,10 +501,117 @@ class TopologyService:
         job.step = "Bulunan switch'lerin bağlantıları okunuyor"
         with ThreadPoolExecutor(8) as ex:
             strangers = [x for x in ex.map(self._stranger, new) if x]
-        m = chart(items, seen, strangers, net)
-        m.problems = problems
+        if (more := self.arp()):  # kayıtlı switch taranan aralığın dışında olabilir
+            net.arp = {**{d.host: more[d.host] for d in devices if d.host in more}, **net.arp}
+        self._basis = Basis(items, seen, strangers, net, problems)
+        m = self._draw(self._basis)
         log.info("Ağ haritası: %d kayıtlı switch, %d yeni switch, %d cihaz", len(items), len(m.strangers), m.leaves)
         return m
+
+    @staticmethod
+    def _draw(b: Basis) -> Map:
+        m = chart(b.items, b.seen, b.strangers, b.net)
+        m.problems = b.problems
+        return m
+
+    # --- canlı izleme ---------------------------------------------------------------
+    WATCH_MAX = 24
+    """Aynı anda açık tutulan oturum sayısı."""
+    IDLE = 15.0
+
+    def watch(self) -> bool:
+        """Harita sayfası açıkken birkaç saniyede bir çağrılır; kablo takılıp çıkarılınca harita kendiliğinden yenilenir."""
+        self._asked = time.monotonic()
+        with self._lock:
+            busy = self.job is not None and self.job.running
+            if self._basis is None or self.live is None or busy or self._watching:
+                return self._watching
+            self._watching = True
+        threading.Thread(target=self._watch, daemon=True, name="map-watch").start()
+        return True
+
+    def _watch(self) -> None:
+        slow = time.monotonic()
+        links: dict[str, dict[str, bool]] = {}
+        try:
+            while time.monotonic() - self._asked < self.IDLE:
+                b = self._basis
+                if b is None or self.job and self.job.running:
+                    links.clear()
+                    time.sleep(0.5)
+                    continue
+                late = time.monotonic() - slow > 30
+                if late:
+                    slow = time.monotonic()
+                self._follow(b, links, late)
+                time.sleep(1)
+        except Exception:
+            log.exception("Harita izleme")
+        finally:
+            self._watching = False
+
+    def _follow(self, b: Basis, links: dict[str, dict[str, bool]], late: bool) -> None:
+        assert self.live
+        changed = False
+        tables = {d.id: g for d, _, g in b.seen}
+        for n, (d, st, near, err) in enumerate(b.items):
+            if err and not st or n >= self.WATCH_MAX or self.devices.store.get(d.id) is None:
+                continue
+            self.live.ask(d)
+            now = self.devices.live(d.id).state
+            if now is None:
+                continue
+            up = {p.name: p.link and p.enabled for p in now.links()}
+            was = links.setdefault(d.id, up)
+            for port, on in up.items():
+                if port in was and was[port] != on:
+                    self.events.appendleft(Event(d.id, d.name, port, on, "" if on else self._who(d.id, port)))
+                    log.info("Harita: %s, port %s: %s", d.name, port, "takıldı" if on else "çıkarıldı")
+                    changed = True
+            links[d.id] = up
+            g = self.diag.port_data(d.id) or tables.get(d.id)
+            if g and g.macs is not None:
+                g = g.model_copy(update={"macs": [x for x in g.macs if up.get(x.port, True)], "neighbors": [x for x in g.neighbors or [] if up.get(x.port, True)]})
+                old = tables.get(d.id)
+                if old is None or _shape(old) != _shape(g):
+                    tables[d.id], changed = g, True
+                    b.items[n] = (d, now, g.neighbors or near, err)
+        if late:
+            fresh = [self._again(x) for x in b.strangers]
+            changed = changed or [_shape(x[2]) for x in fresh] != [_shape(x[2]) for x in b.strangers]
+            b.strangers = fresh
+        if not changed:
+            return
+        known = {x.mac for t in tables.values() for x in t.macs or []}
+        if known - set(b.net.arp.values()):  # yeni takılan cihazın IP'si için
+            self.wake(self._hosts)
+            allowed = set(self._hosts)
+            b.net.arp |= {ip: mac for ip, mac in self.arp().items() if ip in allowed}
+        b.seen = [(d, self.devices.live(d.id).state or st, tables[d.id]) for d, st, _, _ in b.items if d.id in tables]
+        self.map = self._draw(b)
+        for e in self.events:
+            if e.up and not e.who:
+                e.who = self._who(e.device_id, e.port)
+        self.version += 1
+
+    def _who(self, device_id: str, port: str) -> str:
+        """Porta takılı görünen cihaz ya da switch."""
+        if self.map is None:
+            return ""
+        for k in self.map.cables:
+            for mine, other, side in ((k.a, k.b, 0), (k.b, k.a, 1)):
+                if mine == device_id and any(p[side] == port for p in k.ports):
+                    return self.map.node(other).name
+        return ", ".join(f"{x.name} {x.ip}".strip() for n in self.map.nodes if n.key == "d:" + device_id for x in n.leaves if x.port == port)[:120]
+
+    def _again(self, x: Stranger) -> Stranger:
+        d, st, g, macs = x
+        if g.macs is None:
+            return x
+        try:
+            return d, st, self.diag.snmp.diag(d.host, COMMUNITY, None, ("neighbors", "macs")), macs
+        except (AppError, OSError, ValueError):
+            return x
 
     def _stranger(self, f: Found) -> Optional[Stranger]:
         """Kayıtlı olmayan switch; switch değilse None. Yalnızca SNMP "public" ile okunur, giriş denenmez."""
@@ -446,11 +639,11 @@ class TopologyService:
         job.done += 1
         return (self.devices.store.get(d.id) or d, self.devices.live(d.id).state, near, err), g
 
-    def scan(self, devices: Sequence[Device], job: Counter) -> Map:
+    def scan(self, devices: Sequence[Device], job: Progress) -> Map:
         with ThreadPoolExecutor(6) as ex:
             return build(ex.map(lambda d: self._one(d, job), devices))
 
-    def _one(self, d: Device, job: Counter) -> Item:
+    def _one(self, d: Device, job: Progress) -> Item:
         near, err = self.neighbors(d)
         job.done += 1
         return d, self.devices.live(d.id).state, near, err

@@ -53,6 +53,8 @@ class Job:
     message: str = ""
     created: datetime = field(default_factory=datetime.now)
     cancel: bool = False
+    moves: bool = False
+    """Yönetim IP adresleri değişir; yalnızca adres sıralama sayfası kullanır."""
 
     def count(self, *status: str) -> int:
         return sum(i.status in status for i in self.items)
@@ -81,10 +83,10 @@ class BulkService:
         return self._jobs.get(job_id)
 
     # --- hazırlama (cihazlara yazmaz) -----------------------------------------
-    def prepare(self, title: str, devices: Sequence[Device], build: Builder) -> Job:
+    def prepare(self, title: str, devices: Sequence[Device], build: Builder, moves: bool = False) -> Job:
         if not devices:
             raise Unsupported("Cihaz seçmediniz.")
-        job = Job(title, build, [Item(d.id, d.name) for d in devices])
+        job = Job(title, build, [Item(d.id, d.name) for d in devices], moves=moves)
         with self._lock:
             for old in self.jobs()[self.KEEP - 1 :]:
                 if not old.busy:
@@ -115,7 +117,7 @@ class BulkService:
             if not intents:
                 item.status, item.note = "same", "Değiştirilecek bir şey yok."
                 return
-            if any(i.kind == "mgmt_ip" for i in intents):
+            if not job.moves and any(i.kind in ("mgmt_ip", "mgmt_dhcp") for i in intents):
                 raise Unsupported("Yönetim IP adresi toplu işlemde değiştirilemez.")
             item.plan = self.changes.plan(d, intents, live.state)
             item.intents = intents
@@ -172,7 +174,7 @@ class BulkService:
         left = [d for i in job.items if i.status == "skipped" and (d := self.devices.store.get(i.device_id))]
         if job.busy or not left:
             raise Unsupported("Yeniden hazırlanacak cihaz yok.")
-        return self.prepare(job.title, left, job.build)
+        return self.prepare(job.title, left, job.build, job.moves)
 
     def _one_at_a_time(self) -> None:
         if any(j.stage in ("canary", "running") for j in self._jobs.values()):

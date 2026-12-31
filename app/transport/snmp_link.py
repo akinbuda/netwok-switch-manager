@@ -19,7 +19,7 @@ from ..core.errors import ConnectTimeout, ReadTimeoutError, VendorMismatch
 from ..core.logging_setup import log
 from ..core.models import DeviceState, Facts, Group, Port, PortMode, Vlan
 from ..services import snmp as ber
-from ..services.snmp import Oid, enc_int, oid
+from ..services.snmp import Oid, enc_int, enc_ip, oid
 
 SET = 0xA3
 CABLE_WAIT = 4.0
@@ -171,6 +171,8 @@ class Extra:
     stp: Optional[bool] = None
     loop: Optional[bool] = None
     screen: Optional[list[int]] = None
+    dhcp: Optional[bool] = None
+    """Yönetim adresini DHCP'den alıyor."""
 
 
 class Common:
@@ -201,6 +203,16 @@ class Common:
 
     def mgmt_vlan(self, st: DeviceState) -> int:
         return 1
+
+    def ip_mode(self) -> Optional[int]:
+        """1: elle, 2: DHCP, 3: BOOTP. None: bu modelde adres ayarının yeri doğrulanamadı."""
+        return None
+
+    def ip_dhcp(self) -> None:
+        raise Wrong(NO_IP)
+
+    def ip_static(self, ip: str, prefix: int, gateway: str) -> None:
+        raise Wrong(NO_IP)
 
     # --- teşhis tabloları
     def table(self, what: str, limit: Sequence[int]) -> str:
@@ -268,6 +280,9 @@ class Common:
 
     def speed(self, port: int, value: str) -> None:
         raise Wrong("bu modelde port hızı SNMP ile ayarlanmıyor")
+
+
+NO_IP = "bu modelin yazılımında IP ayarı SNMP'de bulunamadı, web arayüzünden (System, IP) değiştirin"
 
 
 class Smart(Common):
@@ -353,6 +368,36 @@ class Smart(Common):
         v = self.c.get(self.at("2.2.0"))[0]
         name = ber._text(v) if isinstance(v, bytes) else ""
         return next((i for i, x in st.vlans.items() if name and x.name.lower() == name.lower()), 1)
+
+    # --- yönetim adresi
+    def _ip_home(self) -> tuple[str, int]:
+        """Adres ayarının yeri üretime göre iki türlüdür. Okunan adres switch'in gerçek adresiyle aynı değilse yazılmaz."""
+        real = {".".join(map(str, k)) for k, _ in self.c.walk(IP_MASK) if len(k) == 4}
+        for base in ("2.5", "2"):
+            mode, ip = self.c.get(self.at(f"{base}.1.0"), self.at(f"{base}.2.0"))
+            if mode in (1, 2, 3) and ip in real:
+                return base, mode
+        raise Wrong(NO_IP)
+
+    def ip_mode(self) -> Optional[int]:
+        try:
+            return self._ip_home()[1]
+        except Wrong:
+            return None
+
+    def ip_dhcp(self) -> None:
+        base, mode = self._ip_home()
+        if mode != 2:
+            self.c.set("yönetim adresi", (self.at(f"{base}.1.0"), enc_int(2)), tries=2)
+
+    def ip_static(self, ip: str, prefix: int, gateway: str) -> None:
+        """Hepsi tek istekte: yarım kalan bir adres değişikliği switch'i ulaşılmaz bırakır."""
+        base, _ = self._ip_home()
+        mask = (0xFFFFFFFF << 32 - prefix & 0xFFFFFFFF).to_bytes(4)
+        items = [(self.at(f"{base}.1.0"), enc_int(1)), (self.at(f"{base}.2.0"), enc_ip(socket.inet_aton(ip))), (self.at(f"{base}.3.0"), enc_ip(mask))]
+        if gateway:
+            items.append((self.at(f"{base}.4.0"), enc_ip(socket.inet_aton(gateway))))
+        self.c.set("yönetim adresi", *items, tries=2)
 
     def _loop(self, ports: set[int]) -> list[str]:
         on = self._flag("17.1.0")
@@ -788,6 +833,8 @@ class SnmpSession:
             (r"stp (enable|disable)", lambda v: d.stp(on(v))),
             (r"dhcp_screening ports (\S+)", lambda p: d.screening(expand(p))),
             (r"lag (\d+) ports (\S+)", lambda n, p: d.lag(int(n), expand(p))),
+            (r"ip address dhcp", d.ip_dhcp),
+            (r"ip address ([\d.]+)/(\d+)(?: gateway ([\d.]+))?", lambda ip, n, g: d.ip_static(ip, int(n), g or "")),
             (r"save", d.save),
             (r"reboot", d.reboot),
         ]
@@ -798,6 +845,8 @@ class SnmpSession:
         try:
             self.dev.read(st, extra)
             self.dev.address(st)
+            mode = self.dev.ip_mode()
+            extra.dhcp = None if mode is None else mode != 1
             for ln in self.dev.table("poe", [int(n) for n in st.ports]).splitlines():
                 n, admin, *_ = ln.split()
                 extra.poe[n] = admin == "Enabled"

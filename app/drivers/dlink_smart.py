@@ -38,6 +38,8 @@ def config_text(st: DeviceState, extra: Any, name: str) -> str:
     out += [f"lag {g.num} ports {ranges((int(m) for m in g.members), ',', '-')}" for g in st.groups.values()]
     if extra.screen is not None:
         out.append(f"dhcp_screening ports {ranges(extra.screen, ',', '-') or 'none'}")
+    if extra.dhcp:
+        out.append("ip address dhcp")
     out += [f"# yönetim adresi {ip} vlan {v}" for v, ips in st.svis.items() for ip in ips]
     if st.gateway:
         out.append(f"# ağ geçidi {st.gateway}")
@@ -86,6 +88,8 @@ class DlinkSmartDriver(SwitchDriver):
         return st
 
     def _render_text(self, template: str, intent: Any, state: DeviceState) -> list[str]:
+        if intent.kind == "mgmt_ip" and state.svis and intent.vlan not in state.svis:
+            raise Unsupported("Smart modellerde yönetim VLAN'ı buradan değiştirilemez.", hint=f"VLAN {next(iter(state.svis))} seçili kalsın.")
         for text in (getattr(intent, "name", ""), getattr(intent, "text", "")):
             limit = {"hostname": 20, "vlan_create": 20, "port_description": 32}.get(intent.kind, 0)
             if limit and len(text) > limit:

@@ -142,8 +142,16 @@ Her marka için ayrı doldurun. Marka/model/yazılım: ______________________
 | 7.45 | Menüler arasında hızlıca gezin (*Cihazlar*, *Teşhis*, *Hızlı loop kontrolü*, *Ayarlar*) | Sayfalar beklemeden açılır. Yavaş kalan sayfanın adını not edin | |
 | 7.46 | 7.35'teki loop sürerken, switch'te SNMP `public` okuması açıksa *Hangi port?* bölümüne bakın | Kabloyu taktığınız iki port yazar | |
 | 7.47 | Aynı loop'ta önce başka bir kabloyu, sonra loop kablosunu çıkarıp port numaralarını *Kablo çekme yardımcısı*'na yazın | İlkinde *Loop sürüyor*, ikincisinde *Loop bu porttaydı* | |
-| 7.48 | *Ağ haritası* > *Haritayı çıkar*, listenizde olmayan bir switch ağdayken | O switch kesik kutuyla ve *Listenizde olmayan switch'ler* tablosunda görünür | |
+| 7.48 | *Ağ haritası*'nı açın, listenizde olmayan bir switch ağdayken | O switch kesik kutuyla ve *Listenizde olmayan switch'ler* tablosunda görünür | |
 | 7.49 | Aynı haritada yerini bildiğiniz bir bilgisayarı bulun | IP'si, switch'i ve portu doğrudur. Yanlış "switch" sayılan yazıcı veya bilgisayar varsa not edin | |
+| 7.50 | Birbirine bağlı switch'ler listedeyken *Ağ haritası*'nı açın | Aralarında çizgi vardır ve port numaraları doğrudur (LLDP kapalıysa noktalı çizgi) | |
+| 7.51 | Harita açıkken switch'ten bir kabloyu çıkarıp başka porta takın, hiçbir düğmeye basmayın | 5-15 saniyede olay listesinde çıkarıldı/takıldı yazar, cihaz haritada yer değiştirir | |
+| 7.52 | Yedek bir switch'te *Temel ayarlar* > *Modemden otomatik alsın (DHCP)* | Program switch'i yeni adresinde bulur. Bulamazsa kapatıp açınca eski adres geri gelir | |
+| 7.53 | Aynısını DGS-1210 Smart'ta deneyin | IP değişir ya da "web arayüzünden" uyarısı çıkar. Kaydedip yeniden başlatmak gerekiyorsa not edin | |
+| 7.54 | *Modem ve IP düzeni* > *Modemleri ara* | Modemin IP'si ve bloğu doğrudur | |
+| 7.55 | İki switch'i seçip modemin ağında sıralayın | Önce tek switch denenir, onaydan sonra diğeri geçer, ikisi de yeni adresiyle listede kalır | |
+| 7.56 | *Paket izleme* > *İzlemeyi başlat*, sonra bir siteye girin | Paketler akar, `dns` süzgeci sitenin adını gösterir. Bilgisayar yavaşlarsa not edin | |
+| 7.57 | Paketleri kaydedip dosyayı Wireshark ile açın | Dosya hatasız açılır | |
 
 ## 8. Paylaşılacak cihaz çıktıları
 

@@ -17,7 +17,9 @@ from ..discovery.sniffer import Capture, Tap
 from ..platform_win.adapters import Adapter, ComPort, list_adapters, list_com_ports
 from ..platform_win.checks import has_npcap, is_admin
 from ..platform_win.temp_net import TempNet
+from . import modems
 from .dhcp import DhcpServer, Lease, LeasePool, find_other_server, refuse_if_real_network
+from .modems import Modem
 
 
 class Stoppable(Protocol):
@@ -48,7 +50,10 @@ class Lab(Protocol):
     def blocked(self, tool: str) -> Optional[AppError]:
         """tool: listen | scan | dhcp. Kullanılamıyorsa nedeni, kullanılabilirse None."""
     def listen(self, adapter: Adapter, on_heard: Callable[[Heard], None]) -> Stoppable: ...
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None]) -> LoopTap: ...
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> LoopTap: ...
+    def modems(self, progress: Callable[[str], None]) -> list[Modem]: ...
+    def in_reach(self, net: IPv4Interface) -> bool:
+        """Bilgisayarın kablolu kartlarından birinin bu ağda adresi var mı?"""
     def scan(self, adapter: Adapter, progress: Callable[[str], None]) -> tuple[list[Found], list[str]]: ...
     def start_dhcp(self, adapter: Adapter, on_lease: Callable[[Lease], None]) -> DhcpHandle: ...
     def probe(self, ip: str) -> Optional[Found]: ...
@@ -86,8 +91,14 @@ class WindowsLab:
     def listen(self, adapter: Adapter, on_heard: Callable[[Heard], None]) -> Stoppable:
         return Capture(adapter, on_heard)
 
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None]) -> LoopTap:
-        return Tap(adapter, on_frame)
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> LoopTap:
+        return Tap(adapter, on_frame, every)
+
+    def modems(self, progress: Callable[[str], None]) -> list[Modem]:
+        return modems.search(self.adapters(), progress, arp=self.blocked("listen") is None)
+
+    def in_reach(self, net: IPv4Interface) -> bool:
+        return any(i.network.overlaps(net.network) for a in self.adapters() if a.up for i in a.ips)
 
     def _others(self, adapter: Adapter) -> list[IPv4Interface]:
         return [i for a in _all_ips() if a[0] != adapter.name for i in a[1]]

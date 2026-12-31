@@ -1,0 +1,20 @@
+{% from "_macros.html" import tip %}
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if errors %}<div class="notice bad" role="alert"><strong>Hazırlanmadı</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if m %}<section class="block" id="plan-form"><h2>Switch'leri {{ m.network }} ağında sırala</h2>
+{% if joined %}<div class="notice ok"><strong>Bilgisayara geçici adres eklendi: {{ joined }}</strong><p>Mevcut adresiniz silinmedi.</p></div>{% endif %}
+{% if not near %}
+<p>Bilgisayarınızın bu ağda adresi yok. Switch'ler yeni adreslerine geçince bilgisayar onlara ulaşamaz, o yüzden önce ağ kartına bu ağdan <strong>geçici bir adres</strong> eklenmeli. Mevcut adresiniz silinmez, geçici olan program kapanınca kaldırılır.</p>
+<p class="actions"><button type="button" class="btn primary" hx-post="/modem/katil" hx-vals='{{ {"ip": m.ip}|tojson }}' hx-target="#modem-plan" hx-disabled-elt="this"><span class="idle">Geçici adres ekle ve devam et</span><span class="busy">Ekleniyor…</span></button></p>
+<p class="quiet">Programın yönetici olarak çalışması gerekir.</p>
+{% else %}
+<form hx-post="/modem/uygula" hx-target="#modem-plan" hx-disabled-elt="find .primary" autocomplete="off"><input type="hidden" name="ip" value="{{ m.ip }}">
+<div class="inline"><label>Başlangıç adresi {{ tip('Switch\'ler bu adresten başlayarak sıralanır. Dolu adresler atlanır. Modemin otomatik dağıttığı aralığın dışında seçin.') }}<input name="baslangic" class="mono" value="{{ start }}"></label>
+<button type="button" class="btn" hx-post="/modem/sirala" hx-target="#modem-plan" hx-include="closest form">Yeniden sırala</button></div>
+{% if m.offers %}<p class="caution">Modem şu an {{ m.offers }} gibi adresler dağıtıyor. Switch adresleri modemin DHCP aralığına denk gelirse çakışma olur, aralığı modemin ayarından kontrol edin.</p>{% else %}<p class="caution">Switch adresleri modemin otomatik dağıttığı (DHCP) aralığın dışında olmalı. Aralığı modemin ayarından kontrol edin.</p>{% endif %}
+<div class="scroll"><table class="list compact"><thead><tr><th><span class="vh">Seç</span></th><th>Switch</th><th>Şimdiki adres</th><th>Yeni adres</th></tr></thead><tbody>{% for d in items %}{% set can = 'mgmt_ip' in commands[d.id] %}<tr><td><input type="checkbox" name="sec" value="{{ d.id }}" aria-label="{{ d.name }} seç" {% if (d.id in picked if picked is defined else can) %}checked{% endif %}></td><td><a href="/cihaz/{{ d.id }}">{{ d.name }}</a></td><td class="mono">{{ d.host }}</td>
+<td>{% if can %}<input name="adres_{{ d.id }}" class="mono" value="{{ new.get(d.id, '') }}" aria-label="{{ d.name }} yeni adresi">{% else %}<span class="quiet">Bu modelde yalnızca web arayüzünden</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<label class="field">Adres nasıl verilsin?<select name="nasil"><option value="sabit">Yukarıdaki sabit adresler, ağ geçidi {{ m.ip }}</option><option value="dhcp" {% if dhcp %}selected{% endif %}>Hepsi modemden otomatik alsın (DHCP)</option></select></label>
+<p class="quiet">Switch yönetimi için sabit adres önerilir. Sonraki adımda komutları görürsünüz. Önce tek switch'te denenir, siz onaylayınca kalanlara geçilir, sorun çıkarsa durur.</p>
+<button class="btn primary"><span class="idle">Komutları hazırla</span><span class="busy">Hazırlanıyor…</span></button></form>
+{% endif %}</section>{% endif %}

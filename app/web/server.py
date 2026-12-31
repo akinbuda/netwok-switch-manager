@@ -41,6 +41,8 @@ from . import manage as manage_pages
 from . import advanced as advanced_pages
 from . import inventory as inventory_pages
 from . import replace as replace_pages
+from . import modems as modem_pages
+from . import packets as packet_pages
 from . import quickloop as loop_pages
 from . import scan as scan_pages
 from . import setup as setup_pages
@@ -282,6 +284,8 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
     @app.post("/cihaz/{device_id}/yonetim-ip")
     async def add_mgmt(request: Request, device_id: str) -> HTMLResponse:
         f = await _form(request)
+        if f.get("nasil") == "dhcp":
+            return try_add(request, need(device_id), [{"kind": "mgmt_dhcp", "vlan": f.get("vlan")}], [])
         return try_add(request, need(device_id), [{"kind": "mgmt_ip", "vlan": f.get("vlan"), "address": f"{f.get('ip', '')}/{f.get('prefix', '')}",
                                                    "gateway": f.get("gateway") or None}], [])
 
@@ -528,6 +532,8 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
     app.state.firmware = firmware_pages.register(app, page, need, explain, changes, lab)
     app.state.discovery = Discovery(lab)
     loop_pages.register(app, page, lab, snmp)
+    packet_pages.register(app, page, lab, service)
+    modem_pages.register(app, page, explain, changes, lab, app.state.bulk)
     app.state.inventory = inventory_pages.register(app, page, simulation, sim_servers)
     replace_pages.register(app, page, changes)
     scan_pages.register(app, page, service, changes, snmp, sim_servers, [lab.loopy] if hasattr(lab, "loopy") else [])

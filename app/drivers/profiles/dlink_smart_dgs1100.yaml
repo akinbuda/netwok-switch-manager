@@ -3,7 +3,7 @@ extends: dlink_smart
 label: D-Link DGS-1100 Smart (V2, MP, MPP, ME)
 note: 'SNMP ile yönetilir. Önce switch''in web arayüzünde SNMP''yi açın ve yazma yetkili (Read Write) bir topluluk adı ekleyin. Menüsünde SNMP olmayan küçük modeller (DGS-1100-05, 08 gibi) programla yönetilemez, web arayüzü kullanılır.'
 verified: simulator
-commands: { port_speed: null, dhcp_guard: null, lag_create: null, lag_delete: null }
+commands: { port_speed: null, dhcp_guard: null, lag_create: null, lag_delete: null, mgmt_dhcp: null, mgmt_ip: null }
 lag: null
 guard: {}
 cable: null

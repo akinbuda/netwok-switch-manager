@@ -7,6 +7,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
@@ -49,6 +50,20 @@ def arp_table() -> dict[str, str]:
     except (OSError, subprocess.SubprocessError):
         return {}
     return parse_arp(text)
+
+
+def wake(hosts: Sequence[str]) -> None:
+    """Her adrese boş bir UDP paketi: bilgisayar karşıdakinin MAC adresini öğrenip ARP tablosuna yazar."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.setblocking(False)
+        for n, h in enumerate(hosts):
+            try:
+                s.sendto(b"", (h, 9))
+            except OSError:
+                pass
+            if n % 64 == 63:
+                time.sleep(0.05)
+    time.sleep(1.5)
 
 
 def parse_arp(text: str) -> dict[str, str]:
@@ -154,7 +169,7 @@ def near_mac(a: str, b: str) -> bool:
 
 
 def find_by_mac(mac: str, near: str) -> list[str]:
-    """Adresi değişen switch'i eski ağında ve bilgisayarın diğer ağlarında arar."""
+    """Adresi değişen switch'i eski ağında ve bilgisayarın diğer ağlarında arar; MAC'i en yakın olan önce."""
     nets = local_networks()
     try:
         old = str(IPv4Network(f"{IPv4Address(near)}/24", strict=False))
@@ -162,7 +177,9 @@ def find_by_mac(mac: str, near: str) -> list[str]:
     except ValueError:
         pass
     hosts = [str(h) for n in nets for h in IPv4Network(n).hosts()][:1024]
-    return [f.ip for f in scan(hosts) if f.mac and near_mac(f.mac, mac)]
+    wake(hosts)
+    far = {ip: abs(int(mac_hex(m), 16) - int(mac_hex(mac), 16)) for ip, m in arp_table().items() if near_mac(m, mac)}
+    return sorted(set(far) & set(hosts), key=far.__getitem__)
 
 
 @dataclass

@@ -9,6 +9,7 @@ from ..core.models import DeviceState, Facts, Group, Port, PortMode, Vlan
 from ..transport.session import CliSession
 from .base import SwitchDriver, parse_vlan_ids, ranges
 
+WAITING = "yeniden başlatınca geçecek yönetim adresi"
 HEAD = "# D-Link Smart ayar dökümü. SNMP ile okunan ayarları içerir, web arayüzünün yedek dosyası değildir."
 
 
@@ -40,6 +41,8 @@ def config_text(st: DeviceState, extra: Any, name: str) -> str:
         out.append(f"dhcp_screening ports {ranges(extra.screen, ',', '-') or 'none'}")
     if extra.dhcp:
         out.append("ip address dhcp")
+    if extra.waiting:
+        out.append(f"# {WAITING} {extra.waiting}")
     out += [f"# yönetim adresi {ip} vlan {v}" for v, ips in st.svis.items() for ip in ips]
     if st.gateway:
         out.append(f"# ağ geçidi {st.gateway}")

@@ -152,6 +152,8 @@ Her marka için ayrı doldurun. Marka/model/yazılım: ______________________
 | 7.55 | İki switch'i seçip modemin ağında sıralayın | Önce tek switch denenir, onaydan sonra diğeri geçer, ikisi de yeni adresiyle listede kalır | |
 | 7.56 | *Paket izleme* > *İzlemeyi başlat*, sonra bir siteye girin | Paketler akar, `dns` süzgeci sitenin adını gösterir. Bilgisayar yavaşlarsa not edin | |
 | 7.57 | Paketleri kaydedip dosyayı Wireshark ile açın | Dosya hatasız açılır | |
+| 7.58 | D-Link Smart switch'i Modem bul sayfasından modemin ağına alın | Yeni adresle bağlanır; olmazsa hatada model bilgisi yazar | | |
+| 7.59 | Loop varken Şifresiz loop kontrolünü başlatın, Görev Yöneticisi'ni açın | Sonuç birkaç saniyede çıkar, programın işlemci kullanımı düşük kalır, pencere takılmaz | | |
 
 ## 8. Paylaşılacak cihaz çıktıları
 

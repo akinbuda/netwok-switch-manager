@@ -167,7 +167,7 @@ class Monitor:
 
     def _loops(self, d: Device, seen: _Seen) -> None:
         try:
-            report = self.diag.refresh(d).loop
+            report = self.diag.refresh(d, loop_only=True).loop
         except AppError as e:
             log.info("%s: loop kontrolü yapılamadı: %s", d.name, e.title)
             return

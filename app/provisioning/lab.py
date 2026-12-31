@@ -27,6 +27,7 @@ class Stoppable(Protocol):
 
 
 class LoopTap(Protocol):
+    resting: bool
     failure: str
 
     def send(self, frame: bytes) -> None: ...
@@ -50,7 +51,8 @@ class Lab(Protocol):
     def blocked(self, tool: str) -> Optional[AppError]:
         """tool: listen | scan | dhcp. Kullanılamıyorsa nedeni, kullanılabilirse None."""
     def listen(self, adapter: Adapter, on_heard: Callable[[Heard], None]) -> Stoppable: ...
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> LoopTap: ...
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
+            on_flood: Optional[Callable[[float, float], None]] = None) -> LoopTap: ...
     def modems(self, progress: Callable[[str], None]) -> list[Modem]: ...
     def in_reach(self, net: IPv4Interface) -> bool:
         """Bilgisayarın kablolu kartlarından birinin bu ağda adresi var mı?"""
@@ -91,8 +93,9 @@ class WindowsLab:
     def listen(self, adapter: Adapter, on_heard: Callable[[Heard], None]) -> Stoppable:
         return Capture(adapter, on_heard)
 
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> LoopTap:
-        return Tap(adapter, on_frame, every)
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
+            on_flood: Optional[Callable[[float, float], None]] = None) -> LoopTap:
+        return Tap(adapter, on_frame, every, on_flood)
 
     def modems(self, progress: Callable[[str], None]) -> list[Modem]:
         return modems.search(self.adapters(), progress, arp=self.blocked("listen") is None)

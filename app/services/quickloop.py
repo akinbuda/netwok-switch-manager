@@ -19,9 +19,13 @@ from .snmp import Snmp
 
 MINUTES = 15
 PROBE_EVERY = 1.0
+FIRST_PROBES, FIRST_EVERY = 5, 0.25
+"""Başta ve loop bitince deneme paketleri sık gider ki sonuç 1-2 saniyede çıksın."""
+UNSEEN = 90.0
+"""Sayfası kapanan kontrol bu kadar saniye sonra kendiliğinden durur."""
 BUSY_PACKETS = 5000
 """Npcap yokken karttaki toplam paket/saniye için uyarı sınırı."""
-SETTLE = 6.0
+SETTLE = 5.0
 """Kablo çıkınca sonucun değişmesi için beklenen süre. Son 3 saniyenin paketleri hâlâ sayıldığından daha kısa olamaz."""
 SETTLE_MAX = 25.0
 LOOK_EVERY = 8.0
@@ -58,6 +62,8 @@ class Run:
     ended: float = 0.0
     """Loop'un bittiği an; loop sürüyorsa ya da hiç görülmediyse 0."""
 
+    seen: float = field(default_factory=time.monotonic)
+    """Sayfanın sonucu son sorduğu an."""
     culprit: str = ""
     """Çıkarılınca loop'u bitiren port. Loop yeniden başlarsa silinir."""
 
@@ -90,8 +96,8 @@ def _cable(name: str) -> bool:
 
 
 class QuickLoop:
-    def __init__(self, lab: Lab, snmp: Optional[Snmp] = None) -> None:
-        self.lab, self.snmp = lab, snmp
+    def __init__(self, lab: Lab, snmp: Optional[Snmp] = None, saved: Callable[[], list[str]] = list) -> None:
+        self.lab, self.snmp, self.saved = lab, snmp, saved
         self.run: Optional[Run] = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -104,19 +110,19 @@ class QuickLoop:
         """Kart verilmezse kablosu takılı ilk kart seçilir."""
         with self._lock:
             self._halt()
-            cards = self.lab.adapters()
+            cards = self.lab.adapters(quick=True)
             a = next((x for x in cards if x.id == adapter_id), None) or next((x for x in cards if x.up), None)
             if a is None:
                 raise AppError("Kablolu bağlantı bulunamadı.", hint="Laptop'u ağ kablosuyla switch'e takın, birkaç saniye bekleyip yeniden deneyin. Wi-Fi üzerinden kontrol yapılamaz.")
             self._stop = threading.Event()
             run = Run(a, self.lab.blocked("listen") is None, until=time.time() + MINUTES * 60)
             seen = Analyzer(a.mac) if run.exact else None
-            tap = self.lab.tap(a, seen.feed) if seen else None
+            tap = self.lab.tap(a, seen.feed, on_flood=seen.flood) if seen else None
             self.run = run
             self._thread = threading.Thread(target=self._go, args=(run, seen, tap, self._stop), daemon=True, name="quick-loop")
             self._thread.start()
             if self.snmp:
-                self._finder = threading.Thread(target=self._find, args=(run, PortFinder(self.snmp), self._stop), daemon=True, name="loop-ports")
+                self._finder = threading.Thread(target=self._find, args=(run, PortFinder(self.snmp, saved=self.saved), self._stop), daemon=True, name="loop-ports")
                 self._finder.start()
         log.info("Şifresiz loop kontrolü başladı: %s (%s)", a.name, "Npcap" if run.exact else "yalnızca paket sayısı")
         return run
@@ -199,9 +205,9 @@ class QuickLoop:
 
     def _go(self, run: Run, seen: Optional[Analyzer], tap: object, stop: threading.Event) -> None:
         last, was, before, at = 0.0, "", self.packets(run.adapter.name), time.time()
-        calm = 0
+        calm = quick = 0
         try:
-            while not stop.is_set() and time.time() < run.until:
+            while not stop.is_set() and time.time() < run.until and time.monotonic() - run.seen < UNSEEN:
                 now = time.time()
                 cable = self.cable(run.adapter.name)
                 if cable != run.cable:
@@ -213,9 +219,12 @@ class QuickLoop:
                     calm = calm + 1 if run.rate < BUSY_PACKETS else 0
                 if seen and tap:
                     # Loop varken yeni paket eklenmez: dönen paketler zaten sayılıyor, fırtına büyütülmez.
-                    if cable and now - last >= PROBE_EVERY and not seen.looping(now):
+                    storm = run.report.verdict == "loop" or tap.resting  # type: ignore[attr-defined]
+                    if storm or not cable:
+                        quick = 0
+                    elif now - last >= (FIRST_EVERY if quick < FIRST_PROBES else PROBE_EVERY) and not seen.looping(now):
                         tap.send(seen.probe(now))  # type: ignore[attr-defined]
-                        last = now
+                        last, quick = now, quick + 1
                     run.report = seen.report(now)
                     if tap.failure and cable:  # type: ignore[attr-defined]
                         run.error = AppError("Ağ kartı dinlenirken hata oluştu.", hint="Kabloyu kontrol edip yeniden başlatın.")
@@ -225,7 +234,7 @@ class QuickLoop:
                     run.report = Report("suspect", [f"Laptop'a saniyede {run.rate} paket geliyor. Siz büyük bir dosya indirmiyorsanız bu, loop belirtisidir."]) if busy else Report("unsure" if calm >= 5 else "checking")
                 was = self._history(run, was)
                 self._judge(run)
-                stop.wait(0.25)
+                stop.wait(0.2)
         except Exception as e:
             log.exception("Şifresiz loop kontrolü")
             run.error = AppError(f"Kontrol durdu: {type(e).__name__}")

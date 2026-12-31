@@ -88,7 +88,10 @@ class DiagService:
             with open_session(device, driver.profile, password, enable, self.devices.paths.known_hosts) as s:
                 state = self.devices.live(device.id).state
                 if state is None or loop or state_too:  # loop için hangi portta kablo olduğu güncel olmalı
-                    state = driver.read_state(s)
+                    try:
+                        state = driver.read_links(s, state) if state and loop else driver.read_state(s)
+                    except Unsupported:
+                        state = driver.read_state(s)
                     self.devices.set_live(device.id, Live(state=state, weak_ssh=s.weak_ssh))
                     self.devices.mark(device.id, None, state)
                 diag = DiagReader(driver, state).read(s, sections)
@@ -195,8 +198,15 @@ class DiagService:
             d.loop.findings = [f for f in d.loop.findings if f.signal != "Cihaz kaydı"]
         return ("Switch'in kayıtları silindi." if cleared else "Switch silme komutunu kabul etmedi, bu yüzden eski loop kayıtları programda gizlendi.") + f" Kopyası: {copy}"
 
-    def refresh(self, device: Device) -> Diag:
-        d = self.read(device, loop=True)
+    def refresh(self, device: Device, loop_only: bool = False) -> Diag:
+        """loop_only: loop'la ilgisi olmayan uzun tablolar okunmaz, son okunanlar kalır."""
+        d = self.read(device, ("neighbors",) if loop_only else SECTIONS, loop=True)
+        if loop_only:
+            old = self._diag.get(device.id)
+            if old:
+                d.macs, d.errors = old.macs, old.errors
+            else:
+                d.notes.append("MAC tablosu ve hata sayaçları loop kontrolünde okunmadı. Görmek için Yeniden oku düğmesine basın.")
         if d.loop and d.loop.ports:
             log.warning("%s: loop kontrolü: %s", device.name, ", ".join(f"port {p} ({v})" for p, v in d.loop.ports.items()))
         self._diag[device.id] = d

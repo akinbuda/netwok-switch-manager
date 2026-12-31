@@ -60,6 +60,8 @@ class _Second:
     returned: int = 0
     double: int = 0
     learned: int = 0
+    scale: float = 1.0
+    """Fırtınada paketlerin yalnızca bir kısmı okunur; hızlar bununla tamamlanır."""
     """Bu saniyede çözümlenen switch duyuruları."""
     same: Counter[bytes] = field(default_factory=Counter)
     who: Counter[bytes] = field(default_factory=Counter)
@@ -134,6 +136,12 @@ class Analyzer:
             if notice and sec.learned < 100 or not notice and sec.broadcast + sec.multicast < 200:
                 self._learn(frame)
 
+    def flood(self, took: float, now: float) -> None:
+        """Bu saniyenin paketleri yalnızca `took` saniyede geldi, gerisi okunmadı."""
+        with self._lock:
+            sec = self._seconds.setdefault(int(now), _Second())
+            sec.scale = max(sec.scale, 1 / min(max(took, 0.001), 1.0))
+
     def _probe_no(self, frame: bytes) -> int:
         body = frame[14:]
         kind = frame[12:14]
@@ -171,10 +179,10 @@ class Analyzer:
             full = [s for k, s in self._seconds.items() if int(now) - WINDOW <= k < int(now)]
             every = [s for k, s in self._seconds.items() if k >= int(now) - WINDOW]
             r = Report(bridge=self._bridge, switch=self._switch, topology=self._changes, roots=len(self._roots))
-            r.broadcast = max((s.broadcast for s in full), default=0)
-            r.multicast = max((s.multicast for s in full), default=0)
+            r.broadcast = max((round(s.broadcast * s.scale) for s in full), default=0)
+            r.multicast = max((round(s.multicast * s.scale) for s in full), default=0)
             # Başka bir cihazın paketi de aynı süzgeçten geçer: aynı paket saniyede defalarca geliyorsa dönüyordur.
-            top = max((n for s in every for n in s.same.values()), default=0)
+            top = max((round(n * s.scale) if n >= 10 else n for s in every for n in s.same.values()), default=0)
             who: Counter[bytes] = Counter()
             for s in every:
                 who.update(s.who)

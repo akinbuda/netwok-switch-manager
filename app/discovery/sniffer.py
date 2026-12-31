@@ -5,7 +5,7 @@ import socket
 import sys
 import threading
 import time
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from ..core.errors import AppError, NpcapMissing
 from ..core.logging_setup import log
@@ -64,17 +64,27 @@ class Capture:
 
 
 class Tap:
-    """Yayın paketlerini ham okur ve deneme paketi gönderir. Fırtınada paket çözümlemeye vakit yoktur."""
+    """Paketleri ham okur ve deneme paketi gönderir.
 
-    def __init__(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> None:
-        """every: yalnızca yayın değil, karta ulaşan bütün paketler."""
+    Loop'ta saniyede yüz binlerce paket gelir; hepsini okumak bilgisayarı kilitler ve sonucu geciktirir.
+    Bir saniyede `limit` paket görülünce kart `rest` saniye hiç dinlenmez. Kapatıp açmak, biriken eski paketleri de atar.
+    """
+
+    def __init__(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
+                 on_flood: Optional[Callable[[float, float], None]] = None) -> None:
+        """every: yalnızca yayın değil, karta ulaşan bütün paketler. on_flood(süre, an): okunan paketler yalnızca bu kadar süreye aittir."""
         from scapy.error import Scapy_Exception
 
         iface = _iface(adapter)
         from scapy.config import conf
 
+        self._open = lambda: conf.L2socket(iface=iface, filter=None if every else "ether broadcast or ether multicast", promisc=True)
+        self.limit, self.rest = (10000, 0.5) if every else (1500, 1.0)
+        self.resting = False
+        """Kart şu an dinlenmiyor; gönderilen deneme paketinin dönüşü görülmez."""
+        self._flood, self._gate = on_flood, threading.Lock()
         try:
-            self._sock = conf.L2socket(iface=iface, filter=None if every else "ether broadcast or ether multicast", promisc=True)
+            self._sock = self._open()
         except (Scapy_Exception, OSError) as e:
             raise AppError(f"Ağ kartı dinlenemedi: {e}", hint="Programı sağ tıklayıp Yönetici olarak çalıştırın ve yeniden deneyin.") from e
         self._on, self._stop, self.failure = on_frame, threading.Event(), ""
@@ -83,27 +93,50 @@ class Tap:
 
     def _go(self) -> None:
         batch = 500 if sys.platform == "win32" else 1  # Npcap'te kuyruk boşalana kadar okunur
+        began, count = time.monotonic(), 0
         try:
             while not self._stop.is_set():
+                if time.monotonic() - began >= 1:
+                    began, count = time.monotonic(), 0
+                if count >= self.limit:
+                    self._pause(max(time.monotonic() - began, 0.001))
+                    began, count = time.monotonic(), 0
+                    continue
                 if not type(self._sock).select([self._sock], 0.2):
                     continue
-                for _ in range(batch):
+                for _ in range(min(batch, self.limit - count)):
                     data = self._sock.recv_raw()[1]
                     if data is None:
                         break
+                    count += 1
                     self._on(bytes(data), time.time())
         except Exception as e:  # kart çıkarılınca sürücü çeşitli türlerde hata verir
             if not self._stop.is_set():
                 log.warning("Paket dinlemesi kesildi: %s", e)
                 self.failure = str(e) or type(e).__name__
         finally:
+            with self._gate:
+                if not self.resting:
+                    self._sock.close()
+
+    def _pause(self, took: float) -> None:
+        if self._flood:
+            self._flood(took, time.time())
+        with self._gate:
+            self.resting = True
             self._sock.close()
+        if not self._stop.wait(self.rest):
+            fresh = self._open()
+            with self._gate:
+                self._sock, self.resting = fresh, False
 
     def send(self, frame: bytes) -> None:
         from scapy.packet import Raw
 
         try:
-            self._sock.send(Raw(frame))
+            with self._gate:
+                if not self.resting:
+                    self._sock.send(Raw(frame))
         except Exception as e:
             self.failure = str(e) or type(e).__name__
 

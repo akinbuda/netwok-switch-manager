@@ -171,7 +171,7 @@ def test_without_npcap_never_says_clean(monkeypatch):
 
 def test_no_cable_card(monkeypatch):
     lab = NoNpcap()
-    lab.adapters = lambda: [Adapter("1", "Ethernet", up=False)]
+    lab.adapters = lambda quick=False: [Adapter("1", "Ethernet", up=False)]
     with pytest.raises(Exception, match="Kablolu bağlantı bulunamadı"):
         QuickLoop(lab).start("")
 
@@ -438,3 +438,64 @@ def test_device_list_sees_outside_changes(tmp_path):
     assert a.get(d.id).name == "B"
     b.delete(d.id)
     assert a.list() == [] and a.get(d.id) is None
+
+
+class Flooded:
+    """Hiç boşalmayan kart."""
+
+    opened = 0
+
+    def __init__(self, **kw):
+        type(self).opened += 1
+        self.sent, self.closed = [], False
+
+    @staticmethod
+    def select(socks, timeout):
+        return socks
+
+    def recv_raw(self):
+        assert not self.closed
+        return None, arp(), None
+
+    def send(self, p):
+        self.sent.append(p)
+
+    def close(self):
+        self.closed = True
+
+
+def test_storm_is_sampled_not_swallowed(monkeypatch):
+    """Saniyede yüz binlerce paket gelirken yalnızca küçük bir kısmı okunur, sonuç yine doğru çıkar."""
+    from scapy.config import conf
+
+    from app.discovery import sniffer
+    monkeypatch.setattr(sniffer, "_iface", lambda a: "x")
+    monkeypatch.setattr(conf, "L2socket", Flooded)
+    a, n = Analyzer(ME), []
+    tap = sniffer.Tap(CARD, lambda f, t: (n.append(1), a.feed(f, t)), on_flood=a.flood)
+    try:
+        time.sleep(1.5)
+        r = a.report(time.time())
+        assert r.verdict == "loop" and r.broadcast > 2000
+        assert 1500 <= len(n) <= 3000 and Flooded.opened == 2 and not tap.failure
+    finally:
+        tap.stop()
+
+
+def test_heavy_loop_is_not_fed_with_a_sweep(lab, monkeypatch):
+    asked = []
+    monkeypatch.setattr(lab.snmp, "discover", lambda hosts, c: asked.append(list(hosts)) or [])
+    f = finder(lab, monkeypatch, {})
+    f.saved = lambda: ["127.0.90.5", "10.1.1.1", "ofis-sw"]
+    f.look(CARD, Report(broadcast=50_000), threading.Event())
+    assert asked == [["127.0.90.5"]]  # listedeki switch sorulur, 254 adres taranmaz
+    f.look(CARD, Report(broadcast=10), threading.Event())
+    assert 254 in map(len, asked) or 253 in map(len, asked)
+
+
+def test_forgotten_page_stops_it(monkeypatch):
+    monkeypatch.setattr(quickloop, "UNSEEN", 0.5)
+    q = QuickLoop(SimLab())
+    q.start("")
+    time.sleep(1.2)
+    assert not q.run.running

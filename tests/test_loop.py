@@ -89,7 +89,7 @@ class Say:
     def __init__(self, text):
         self.text = text
 
-    def run(self, cmd, timeout=0):
+    def run(self, cmd, timeout=0, enough=0):
         return self.text
 
 

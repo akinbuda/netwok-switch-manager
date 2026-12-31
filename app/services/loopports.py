@@ -32,6 +32,8 @@ MIN_RATE, SHARE = 100, 0.2
 MIN_PORTS = 4
 """Yazıcı, kamera ve bilgisayarlar da SNMP'ye yanıt verir; bu kadar portu olmayan switch sayılmaz."""
 MAX_SWITCHES = 8
+HEAVY = 2000
+"""Saniyedeki broadcast. Bundan ağır loop'ta adres taranmaz: tarama paketleri de döngüye girer ve bilgisayarı kilitler."""
 
 
 @dataclass
@@ -104,8 +106,8 @@ class Reader:
 class PortFinder:
     """Loop sürerken switch'leri bulup sayaçlarını okur. Ağa yayın göndermemek için önce bilinen adresler sorulur."""
 
-    def __init__(self, snmp: Snmp, arp: Callable[[], dict[str, str]] = arp_table) -> None:
-        self.snmp, self.arp = snmp, arp
+    def __init__(self, snmp: Snmp, arp: Callable[[], dict[str, str]] = arp_table, saved: Callable[[], list[str]] = list) -> None:
+        self.snmp, self.arp, self.saved = snmp, arp, saved
         self.readers: dict[str, Reader] = {}
         self._swept = False
 
@@ -119,8 +121,9 @@ class PortFinder:
         local = [ip for ip in arp if any(IPv4Address(ip) in n for n in nets)]
         macs = [m for m in (r.bridge.mac if r.bridge else "",) if m]
         local.sort(key=lambda ip: (not any(near_mac(arp[ip], m) for m in macs), not vendor_of(arp[ip])))
-        self._ask(known + local)
-        if not self.readers and not self._swept and nets:
+        listed = [ip for ip in self.saved() if _is_ip(ip) and any(IPv4Address(ip) in n for n in nets)]
+        self._ask(known + listed + local)
+        if not self.readers and not self._swept and nets and r.broadcast < HEAVY:
             self._swept = True  # her adresi yoklamak ağa ek yayın katar, bir kez yapılır
             self._ask([str(h) for n in nets for h in n.hosts()][:1024])
 

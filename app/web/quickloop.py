@@ -1,6 +1,7 @@
 """Şifresiz loop kontrolü sayfası."""
 from __future__ import annotations
 
+import time
 from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, Request
@@ -15,14 +16,16 @@ from ..services.quickloop import QuickLoop
 from ..services.snmp import Snmp
 
 
-def register(app: FastAPI, page: Callable[..., HTMLResponse], lab: Lab, snmp: Snmp) -> None:
-    service = app.state.quickloop = QuickLoop(lab, snmp)
+def register(app: FastAPI, page: Callable[..., HTMLResponse], lab: Lab, snmp: Snmp, saved: Callable[[], list[str]] = list) -> None:
+    service = app.state.quickloop = QuickLoop(lab, snmp, saved)
 
     def view(request: Request, error: Optional[AppError] = None) -> HTMLResponse:
         return page(request, "_quickloop.html", **ctx(error))
 
     def ctx(error: Optional[AppError] = None) -> dict[str, Any]:
         run = service.run
+        if run:
+            run.seen = time.monotonic()
         r = run.report if run else None
         return {"run": run, "r": r, "error": error or (run.error if run else None), "talkers": [(m, vendor_of(m), n) for m, n in r.talkers] if r else [],
                 "maker": vendor_of(r.bridge.mac) if r and r.bridge else ""}

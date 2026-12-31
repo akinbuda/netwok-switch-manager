@@ -1,6 +1,6 @@
 # Switch Aracı
 
-Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.0.
+Çok markalı ağ switch'lerini tek arayüzden kuran, yöneten ve sahada teşhis eden Windows uygulaması. Sürüm 2.6.1.
 
 - [Programı çalıştırma](#programı-çalıştırma)
 - [.exe paketini üretme](#exe-paketini-üretme)
@@ -12,7 +12,7 @@
 
 Gerekenler: 64-bit Windows 10 veya 11. Python gerekmez.
 
-1. `SwitchAraci-2.6.0.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
+1. `SwitchAraci-2.6.1.zip` dosyasını indirdiyseniz veya e-postayla aldıysanız, **açmadan önce** sağ tıklayın:
    *Özellikler > Engellemeyi Kaldır > Tamam*. Bunu atlarsanız Windows paketteki dosyaları engelleyebilir ve program
    kendi penceresi yerine tarayıcıda açılır.
 2. ZIP'in **tamamını** bir klasöre çıkarın. `SwitchAraci.exe` tek başına çalışmaz, yanındaki `_internal` klasörü gerekir.
@@ -34,7 +34,7 @@ Program imzalı olmadığı için ilk açılışta Windows SmartScreen uyarabili
 ## .exe paketini üretme
 
 Windows'ta, [Python 3.13 64-bit](https://www.python.org/downloads/) kuruluyken **`paketle.bat`** dosyasına çift tıklayın.
-Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.0.zip` dosyasını hazırlar.
+Kendi sanal ortamını kurar, derler, üretilen `.exe`'yi **denetler** ve `dist\SwitchAraci-2.6.1.zip` dosyasını hazırlar.
 İlk seferde internet gerekir. PyInstaller başka işletim sisteminden Windows paketi üretemez.
 
 Denetim, paketin içinden gerçekten çalıştırarak şunlara bakar: Paramiko 3.5.1, bütün YAML profilleri, sahte cihazlara SSH ve
@@ -210,7 +210,7 @@ Modem başka bir IP bloğunda olsa da bulunur. Başka VLAN'daki modem görünmez
 4. **Komutları hazırla** ile önizleyin. Önce tek switch'te denenir, onayınızdan sonra kalanlara geçilir, ilk sorunda durur. Yeni adresten bağlanılamayan switch'te değişiklik kaydedilmez.
 
 İsterseniz hepsini DHCP'ye de çevirebilirsiniz. Tek switch için: cihaz sayfası > *Temel ayarlar* > *Yönetim IP adresi* > *Modemden otomatik alsın (DHCP)*. Program switch'i yeni adresinde MAC'inden bulur.
-D-Link DGS-1210, DES-1210 ve DGS-1500 Smart modellerde IP ayarı SNMP ile yapılır. Adresin yeri modelde doğrulanamazsa hiçbir şey yazılmaz ve web arayüzüne yönlendirilirsiniz. DGS-1100'de IP yalnızca web arayüzünden değişir.
+D-Link DGS-1210, DES-1210 ve DGS-1500 Smart modellerde IP ayarı SNMP ile yapılır. Adresin yeri modelde doğrulanamazsa hiçbir şey yazılmaz ve web arayüzüne yönlendirilirsiniz. Hata mesajındaki model bilgisini gönderirseniz o sürüm eklenebilir. Bazı sürümler yeni adrese ancak kaydedip yeniden başlatınca geçer; program bunu söyler. DGS-1100'de IP yalnızca web arayüzünden değişir.
 
 ## Paket izleme
 
@@ -317,7 +317,9 @@ Switch'in şifresini bilmediğiniz yerde soldaki **Hızlı loop kontrolü** sayf
 1. Laptop'u **ağ kablosuyla** switch'in boş bir portuna takın (Wi-Fi olmaz) ve *Kontrolü başlat*'a basın.
 2. Program saniyede bir küçük deneme paketi gönderir. Switch bu paketi geldiği porta geri vermez; geri dönüyorsa ağda loop vardır.
 3. *Loop var* yazınca program portu bulmaya çalışır ve "Loop büyük ihtimalle bu portlarda: 3 15" yazar. Önce o portların kablosunu çıkarın.
-4. Port yazmıyorsa kabloları teker teker çıkarın, her birinin port numarasını **Kablo çekme yardımcısı**'na yazın. Program 6-10 saniyede sonucu yazar; loop biten portu gösterir ve kayda geçirir.
+4. Port yazmıyorsa kabloları teker teker çıkarın, her birinin port numarasını **Kablo çekme yardımcısı**'na yazın. Program 5-8 saniyede sonucu yazar; loop biten portu gösterir ve kayda geçirir.
+
+Loop sırasında bilgisayar kilitlenmesin diye program gelen paketlerin yalnızca küçük bir kısmını okur ve ağır loop'ta adres taraması yapmaz. Bu durumda portlar, switch listenizde kayıtlıysa ya da kendini duyuruyorsa bulunur. Çok ağır fırtınada Windows'un kendisi yavaşlayabilir; sonuç çıkınca laptop'un kablosunu çıkarabilirsiniz. Sayfayı kapatırsanız kontrol 90 saniye sonra durur.
 
 Port numarası, switch'in port sayaçları SNMP v2c `public` adıyla **okunarak** bulunur; hiçbir şey yazılmaz. Şu durumlarda bulunamaz ve nedeni ekranda yazar:
 SNMP kapalıysa, topluluk adı `public` değilse, yönetim IP'si laptop'un ulaşamadığı bir VLAN'daysa, laptop IP almadıysa ya da loop switch'i yanıt veremez hale getirdiyse.
@@ -334,7 +336,7 @@ Npcap yoksa yalnızca ağır loop fark edilir ve program "loop yok" demez. Yaln�
 
 ### Loop kontrolü
 
-Cihaz sayfasındaki **Loop kontrolü** düğmesi (veya *Teşhis* sayfası) 10-20 saniye boyunca switch'i izler, ayar değiştirmez.
+Cihaz sayfasındaki **Loop kontrolü** düğmesi (veya *Teşhis* sayfası) genelde 5-15 saniye boyunca switch'i izler, ayar değiştirmez.
 Şüpheli portlar ön panelde **kırmızı** yanar ve hangi işaretten anlaşıldığı yazılır:
 
 | Sonuç | Ne zaman |

@@ -6,7 +6,7 @@
 <section class="block">
   <h2>Loop kontrolü</h2>
   <p><a class="btn" href="/loop">Şifreyi bilmiyorum: laptop'la kontrol et</a></p>
-  <p class="quiet">Seçtiğiniz switch'te loop olup olmadığına, varsa hangi portlarda olduğuna bakar. 10-20 saniye sürer, ayar değiştirilmez.</p>
+  <p class="quiet">Seçtiğiniz switch'te loop olup olmadığına, varsa hangi portlarda olduğuna bakar. Genelde 5-15 saniye sürer, ayar değiştirilmez.</p>
   {% if loop_devices %}<form class="inline" hx-post="/teshis/loop" hx-target="#loop" hx-disabled-elt="find button">
     <label>Switch<select name="device">{% for x in loop_devices %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
     <button class="btn primary"><span class="idle">Loop ara</span><span class="busy">Portlar izleniyor…</span></button>

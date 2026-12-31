@@ -3,6 +3,7 @@
 {% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
 {% if s %}
 {% if s.error %}<div class="notice bad" role="alert"><strong>İzleme durdu: {{ s.error }}</strong><p>Kablo ya da ağ kartı çıkarılmış olabilir.</p></div>{% endif %}
+{% if s.sampled %}<div class="notice warn"><strong>Trafik çok yoğun</strong><p>Bilgisayar kilitlenmesin diye paketlerin bir kısmı okunuyor. Sayılar gerçekte daha yüksek. Bir loop olabilir: <a href="/loop">Şifresiz loop kontrolünü</a> çalıştırın.</p></div>{% endif %}
 {% for n in notices %}<div class="notice {{ 'bad' if n.bad else 'warn' }}" role="alert"><strong>{{ n.title }}</strong><p>{{ n.text }}</p>{% if n.look %}<p class="actions"><button type="button" class="btn" data-packet-filter="{{ n.look }}">Bu paketleri göster</button></p>{% endif %}</div>{% endfor %}
 <div class="listbar"><span>{% if s.running %}<span class="live-dot" aria-hidden="true"></span> <strong>İzleniyor</strong>{% else %}<strong>Durduruldu</strong>{% endif %} · {{ s.card.name }}</span>
   {% if s.running %}<button type="button" class="btn" hx-post="/paket/durdur?q={{ q|urlencode }}" hx-target="#packets">Durdur</button>{% endif %}

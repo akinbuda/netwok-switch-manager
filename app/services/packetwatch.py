@@ -53,6 +53,8 @@ class Session:
     seconds: dict[int, list[int]] = field(default_factory=dict)
     """saniye -> [paket, bayt]"""
     error: str = ""
+    sampled: bool = False
+    """Trafik çok yoğundu; bilgisayar kilitlenmesin diye bir kısmı okundu."""
 
     @property
     def running(self) -> bool:
@@ -83,7 +85,7 @@ class PacketWatch:
         with self._lock:
             self.now = s
             try:
-                self._tap = self.lab.tap(card, lambda frame, at: self._add(s, frame, at), every=True)
+                self._tap = self.lab.tap(card, lambda frame, at: self._add(s, frame, at), every=True, on_flood=lambda took, at: setattr(s, "sampled", True))
             except BaseException:
                 self.now = None
                 raise

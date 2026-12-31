@@ -89,6 +89,7 @@ class SimTap:
     """Loop'lu bir switch'in laptop'a gösterdikleri. 3 ya da 15 çıkarılınca (pull) ya da LOOP_SECONDS sonra biter."""
 
     LOOP_SECONDS = 60.0
+    resting = False
 
     def __init__(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], dev: Optional[SimDevice] = None) -> None:
         self.failure, self._on, self._stop, self._round = "", on_frame, threading.Event(), []
@@ -123,6 +124,8 @@ class SimTap:
 
 class SimTraffic:
     """Küçük bir ofisin trafiği; paket izleme sayfası için gerçek biçimde paketler."""
+
+    resting = False
 
     def __init__(self, on_frame: Callable[[bytes, float], None]) -> None:
         self.failure, self._on, self._stop = "", on_frame, threading.Event()
@@ -225,7 +228,8 @@ class SimLab:
         return _Task([(1.0, hear(udp_frame(BDCOM_MAC, 68, 67, dhcp_request(BDCOM_MAC, DISCOVER, "BDCOM S2900")))),
                       (1.0, hear(lldp_frame(DLINK_MAC, "", "DGS-3120-24TC Gigabit Ethernet Switch", ip)))])
 
-    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False) -> "SimTap | SimTraffic":
+    def tap(self, adapter: Adapter, on_frame: Callable[[bytes, float], None], every: bool = False,
+            on_flood: Optional[Callable[[float, float], None]] = None) -> "SimTap | SimTraffic":
         if every:
             return SimTraffic(on_frame)
         self._tap = SimTap(adapter, on_frame, self.loopy)

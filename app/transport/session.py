@@ -89,8 +89,9 @@ class CliSession:
         self._conn.read_channel()
         self.run("", timeout=10)
 
-    def run(self, command: str, answers: Sequence[Answer] = (), timeout: float = 30, reboots: bool = False) -> str:
-        """reboots: komut cihazı yeniden başlatır; son soru yanıtlandıktan sonra istem beklenmez."""
+    def run(self, command: str, answers: Sequence[Answer] = (), timeout: float = 30, reboots: bool = False, enough: float = 0) -> str:
+        """reboots: komut cihazı yeniden başlatır; son soru yanıtlandıktan sonra istem beklenmez.
+        enough: sayfa sayfa gelen çıktı bu kadar saniyeden sonra yarıda kesilir."""
         if "\n" in command or "\r" in command:
             raise ValueError("Komut satır sonu içeremez")
         if command:
@@ -99,7 +100,8 @@ class CliSession:
             self._drain()
         self._conn.write_channel(command + self._conn.RETURN)
         done, tail = "", ""
-        deadline = time.monotonic() + timeout
+        began = time.monotonic()
+        deadline = began + timeout
         hard_stop = deadline + 900
         last_data = time.monotonic()
         replies = pages = 0
@@ -126,7 +128,7 @@ class CliSession:
                     kept = view.rstrip()
                     done += kept[: kept.rfind("\n") + 1]
                     tail = ""
-                    self._conn.write_channel(" ")
+                    self._conn.write_channel("q" if enough and now - began > enough else " ")
                     deadline = max(deadline, now + 10)
                     continue
                 answer = next((a for a in answers if re.search(rf"(?:{a.expect})\s*$", view.rstrip(), re.I)), None)

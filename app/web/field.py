@@ -152,7 +152,7 @@ def register(app: FastAPI, page: Callable[..., HTMLResponse], need: Callable[[st
 
         d, error = need(str((await request.form()).get("device", ""))), None
         try:
-            await run_in_threadpool(diag.refresh, d)
+            await run_in_threadpool(diag.refresh, d, True)
         except AppError as e:
             error = e
         return page(request, "_loop_quick.html", d=need(d.id), error=error, loop_report=diag.loop_of(d.id))

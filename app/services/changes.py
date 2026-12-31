@@ -24,7 +24,8 @@ from ..core.logging_setup import log
 from ..core.redact import redact
 from ..core.models import Device, DeviceState, PendingIp, Port, PortMode, Status
 from ..discovery.netscan import find_by_mac
-from ..drivers.base import SwitchDriver, ranges
+from ..drivers.base import SwitchDriver
+from ..drivers.dlink_smart import WAITING, ranges
 from ..drivers.block import split_blocks
 from ..core.extras import EXTRAS, text as extra_text
 from ..drivers.extras import check as check_extra, same as same_extra
@@ -420,6 +421,9 @@ class ChangeService:
             return None
         same = exp is not None and after.config == exp.before.config
         self._update(device, pending=None, unsaved=exp.was_unsaved if exp and same else True)
+        if m := re.search(rf"^# {WAITING} (\S+)", after.config, re.M):
+            return Outcome("partial", "Switch yeni adresi aldı ama yeniden başlayınca kullanacak",
+                           f"Cihaz sayfasında önce Kalıcı kaydet, sonra Switch'i yeniden başlat düğmesine basın. Açılınca cihazı düzenleyip IP adresini {m[1]} yapın.", backup=exp.backup if exp else "")
         return Outcome("failed" if same else "partial", "Cihaz hâlâ eski adresinde yanıt veriyor", "IP değişikliği etkin olmamış görünüyor.",
                        diff=diff_lines(self._safe(exp.before.config), self._safe(after.config)) if exp else [], backup=exp.backup if exp else "")
 

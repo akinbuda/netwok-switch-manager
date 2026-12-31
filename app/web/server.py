@@ -531,7 +531,7 @@ def create_app(service: DeviceService, token: str, *, changes: ChangeService, si
     lab = lab or WindowsLab(service.paths.root)
     app.state.firmware = firmware_pages.register(app, page, need, explain, changes, lab)
     app.state.discovery = Discovery(lab)
-    loop_pages.register(app, page, lab, snmp)
+    loop_pages.register(app, page, lab, snmp, lambda: [d.host for d in service.store.list() if not d.serial])
     packet_pages.register(app, page, lab, service)
     modem_pages.register(app, page, explain, changes, lab, app.state.bulk)
     app.state.inventory = inventory_pages.register(app, page, simulation, sim_servers)

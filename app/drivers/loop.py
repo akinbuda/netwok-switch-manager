@@ -11,6 +11,8 @@ import time
 from collections import defaultdict
 from typing import Callable, Optional
 
+from ..core.errors import ReadTimeoutError
+from ..core.logging_setup import log
 from ..core.models import DeviceState, LoopFinding, LoopReport, Neighbor
 from ..core.names import mac_norm
 from ..transport.session import CliSession
@@ -30,6 +32,11 @@ _LOG_STRONG = re.compile(
     r"|excessive broadcast|broadcast storm|storm[ _-]?control|storm\b.*(?:detect|occur)|err-?disable|error-?down|err-down", re.I)
 _LOG_SKIP = re.compile(r"no loop|not detect|link[ _-]?flap|recover|\benabled by\b", re.I)
 
+
+LOG_SECONDS, LOG_LIMIT = 6, 20
+"""Binlerce satırlık cihaz kaydı sonuna kadar beklenmez; en yeni satırlar yeter."""
+MIDDLE = 1.5
+"""MAC tablosu bu kadar saniyeden kısa sürede geliyorsa araya bir okuma daha eklenir."""
 
 _PROOF = ("LLDP", "STP", "Loop koruması", "Kilitlenen port")
 _INDIRECT = ("MAC taşınması", "Broadcast artışı", "İki işaret birlikte", "Cihaz kaydı")
@@ -94,18 +101,20 @@ class LoopReader:
                     rep.unread.append(label)
                 return None
 
+        begun = time.monotonic()
         first = attempt("Broadcast sayaçları", lambda: self._counts(s)) if self.spec.counters else None
         if not self.spec.counters:
             rep.unread.append("Broadcast sayaçları")
+        asked = time.monotonic()
         if self.driver.profile.diag.macs:
             tries.append(attempt("MAC taşınması", lambda: self._where(s)))
         started = time.monotonic()
+        slow = started - asked > MIDDLE
         self._neighbors(neighbors)
         self._guard(s)
         self._stp(s)
         self._err_down(s)
-        self._log(s)
-        if tries and tries[0] is not None:
+        if tries and tries[0] is not None and not slow:
             tries.append(attempt("MAC taşınması", lambda: self._where(s)))
         time.sleep(max(0.0, self.interval - (time.monotonic() - (first[0] if first else started))))  # type: ignore[index]
         if tries and tries[0] is not None:
@@ -125,10 +134,12 @@ class LoopReader:
         for p in moved & storm:
             self._add(p, "loop", "İki işaret birlikte", "Hem MAC adresleri port değiştiriyor hem de broadcast aşırı artıyor. Bu ikisi birlikte loop demektir.")
         self._parallel(neighbors)
+        self._log(s)
         self._settle()
         order = {n: i for i, n in enumerate(self.state.ports)}
         rank = {"loop": 0, "suspect": 1, "log": 2, "side": 3, "info": 4}
         rep.findings.sort(key=lambda f: (rank[f.level], order.get(f.port, 999)))
+        log.info("Loop işaretleri %.1f saniyede okundu.", time.monotonic() - begun)
         return rep
 
     def _settle(self) -> None:
@@ -211,7 +222,10 @@ class LoopReader:
                 self._add(r["port"], "suspect", "Kilitlenen port", f"Switch bu portu korumaya almış ({why}).")
 
     def _log(self, s: CliSession) -> None:
-        text = self.log_text(s)
+        try:
+            text = self.log_text(s, LOG_LIMIT, LOG_SECONDS)
+        except ReadTimeoutError:  # son komut olduğu için yarım kalması başka okumayı bozmaz
+            text = None
         if text is None:
             self.report.unread.append("Cihaz kayıtları")
             return
@@ -228,9 +242,9 @@ class LoopReader:
         """Loop'a işaret eden satırlar."""
         return [" ".join(ln.split()) for ln in text.splitlines() if _LOG_STRONG.search(ln) and not _LOG_SKIP.search(ln)]
 
-    def log_text(self, s: CliSession) -> Optional[str]:
+    def log_text(self, s: CliSession, timeout: float = 120, enough: float = 0) -> Optional[str]:
         for cmd in [self.spec.log] if isinstance(self.spec.log, str) else self.spec.log:
-            text = s.run(cmd, timeout=120)
+            text = s.run(cmd, timeout=timeout, enough=enough)
             if not self.driver.find_error(text[:600]):
                 return text
         return None

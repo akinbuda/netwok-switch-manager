@@ -10,6 +10,7 @@
   {% elif v == 'unsure' %}<p>Npcap kurulu olmadığı için deneme paketi gönderilemedi. Loop olmadığı kesin söylenemez.</p>
   {% elif v == 'deaf' %}<p>Kart gönderilen paketleri bile göstermiyor. Kabloyu ve kart seçimini kontrol edin, olmazsa programı yönetici olarak açın.</p>
   {% elif v == 'nocable' %}<p>Kabloyu takın, kontrol kendiliğinden devam eder.</p>{% endif %}
+  {% if v == 'loop' and run.running %}<p class="quiet">Sonuç hazır. Bilgisayar ağırlaşırsa laptop'un kablosunu çıkarabilirsiniz; bulunan portlar ekranda kalır.</p>{% elif v in ('clean', 'suspect') and run.running %}<p class="quiet">Sonuç hazır. Siz durdurana kadar izlemeye devam eder.</p>{% endif %}
   <p class="actions">{% if run.running %}<button class="btn" hx-post="/loop/durdur" hx-target="#quick">Durdur</button><span class="quiet">{{ run.adapter.name }} izleniyor</span>{% else %}<span class="quiet">Kontrol durdu. Yukarıdaki sonuç son duruma aittir.</span>{% endif %}</p>
 </section>
 {% if run.culprit %}<div class="notice ok"><strong>Loop bu porttaydı: {{ run.culprit }}</strong><p>Bu portun kablosunu takmayın. Diğer ucunun nereye gittiğini bulun.</p></div>{% endif %}

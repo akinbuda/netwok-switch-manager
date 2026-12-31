@@ -83,7 +83,7 @@ class Quiet:
 
 def watching(monkeypatch):
     lab, box = SimLab(), {}
-    monkeypatch.setattr(lab, "tap", lambda card, on, every=False: box.update(on=on) or Quiet())
+    monkeypatch.setattr(lab, "tap", lambda card, on, every=False, on_flood=None: box.update(on=on) or Quiet())
     w = PacketWatch(lab)
     w.start("1")
     return w, box["on"], lab

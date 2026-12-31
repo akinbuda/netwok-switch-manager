@@ -173,6 +173,8 @@ class Extra:
     screen: Optional[list[int]] = None
     dhcp: Optional[bool] = None
     """Yönetim adresini DHCP'den alıyor."""
+    waiting: str = ""
+    """Yazılmış ama yeniden başlayınca geçerli olacak yönetim adresi."""
 
 
 class Common:
@@ -207,6 +209,9 @@ class Common:
     def ip_mode(self) -> Optional[int]:
         """1: elle, 2: DHCP, 3: BOOTP. None: bu modelde adres ayarının yeri doğrulanamadı."""
         return None
+
+    def ip_waiting(self, st: DeviceState) -> str:
+        return ""
 
     def ip_dhcp(self) -> None:
         raise Wrong(NO_IP)
@@ -280,6 +285,15 @@ class Common:
 
     def speed(self, port: int, value: str) -> None:
         raise Wrong("bu modelde port hızı SNMP ile ayarlanmıyor")
+
+
+def _is_ip(v: Any) -> bool:
+    return isinstance(v, str)
+
+
+def _is_mask(v: Any) -> bool:
+    n = int.from_bytes(socket.inet_aton(v)) if isinstance(v, str) else 0
+    return n > 0 and (~n & 0xFFFFFFFF) & ((~n & 0xFFFFFFFF) + 1) == 0
 
 
 NO_IP = "bu modelin yazılımında IP ayarı SNMP'de bulunamadı, web arayüzünden (System, IP) değiştirin"
@@ -370,14 +384,21 @@ class Smart(Common):
         return next((i for i, x in st.vlans.items() if name and x.name.lower() == name.lower()), 1)
 
     # --- yönetim adresi
-    def _ip_home(self) -> tuple[str, int]:
-        """Adres ayarının yeri üretime göre iki türlüdür. Okunan adres switch'in gerçek adresiyle aynı değilse yazılmaz."""
+    IP_PLACES = (("2.5", 1), ("2", 4), ("2", 1))
+    """Mod, adres, maske ve geçidin yeri: C sürümleri; E ve F sürümleri ile DGS-1500; A ve B sürümleri."""
+
+    def _ip_home(self, known: bool = True) -> tuple[list[Oid], int, str]:
+        """Dört nesnenin yeri, şimdiki mod ve ayarlı adres. Okunanlar bir IP ayarına benzemiyorsa hiçbir yere yazılmaz."""
         real = {".".join(map(str, k)) for k, _ in self.c.walk(IP_MASK) if len(k) == 4}
-        for base in ("2.5", "2"):
-            mode, ip = self.c.get(self.at(f"{base}.1.0"), self.at(f"{base}.2.0"))
-            if mode in (1, 2, 3) and ip in real:
-                return base, mode
-        raise Wrong(NO_IP)
+        seen = []
+        for base, first in self.IP_PLACES:
+            where = [self.at(f"{base}.{first + n}.0") for n in range(4)]
+            mode, ip, mask, hop = got = self.c.get(*where)
+            # DHCP'deyken ayarlı adres, switch'in o an kullandığından farklı olabilir.
+            if mode in (1, 2, 3) and _is_ip(ip) and _is_ip(hop) and _is_mask(mask) and (ip in real or mode != 1 or not known):
+                return where, mode, ip
+            seen.append(f"{base}.{first}: " + ("yok" if got == [None] * 4 else ", ".join(str(v)[:20] for v in got)))
+        raise Wrong(f"{NO_IP}. Model bilgisi: {self.descr[:60]}, kök {'.'.join(map(str, self.root[7:]))}, {'; '.join(seen)}")
 
     def ip_mode(self) -> Optional[int]:
         try:
@@ -385,19 +406,39 @@ class Smart(Common):
         except Wrong:
             return None
 
+    def ip_waiting(self, st: DeviceState) -> str:
+        """Yazılmış ama switch'in henüz kullanmadığı adres; bazı sürümler yeniden başlayınca geçer."""
+        try:
+            _, mode, ip = self._ip_home(known=False)
+        except Wrong:
+            return ""
+        return ip if mode == 1 and not any(ip == a.split("/")[0] for v in st.svis.values() for a in v) else ""
+
     def ip_dhcp(self) -> None:
-        base, mode = self._ip_home()
+        where, mode, _ = self._ip_home()
         if mode != 2:
-            self.c.set("yönetim adresi", (self.at(f"{base}.1.0"), enc_int(2)), tries=2)
+            self.c.set("yönetim adresi", (where[0], enc_int(2)), tries=2)
 
     def ip_static(self, ip: str, prefix: int, gateway: str) -> None:
         """Hepsi tek istekte: yarım kalan bir adres değişikliği switch'i ulaşılmaz bırakır."""
-        base, _ = self._ip_home()
+        where, mode, _ = self._ip_home()
         mask = (0xFFFFFFFF << 32 - prefix & 0xFFFFFFFF).to_bytes(4)
-        items = [(self.at(f"{base}.1.0"), enc_int(1)), (self.at(f"{base}.2.0"), enc_ip(socket.inet_aton(ip))), (self.at(f"{base}.3.0"), enc_ip(mask))]
-        if gateway:
-            items.append((self.at(f"{base}.4.0"), enc_ip(socket.inet_aton(gateway))))
-        self.c.set("yönetim adresi", *items, tries=2)
+        manual = [(where[0], enc_int(1))] if mode != 1 else []
+        address = [(where[1], enc_ip(socket.inet_aton(ip))), (where[2], enc_ip(mask))]
+        hop = [(where[3], enc_ip(socket.inet_aton(gateway)))] if gateway else []
+        try:
+            self.c.set("yönetim adresi", *manual, *address, *hop, tries=2)
+        except SetRefused as e:
+            if e.code in READ_ONLY or not (manual or hop):
+                raise
+            if manual:  # bazı sürümler önce elle moda geçilmesini ister
+                self.c.set("yönetim adresi", *manual, tries=2)
+            try:
+                self.c.set("yönetim adresi", *address, *hop, tries=2)
+            except SetRefused:
+                if not hop:
+                    raise
+                self.c.set("yönetim adresi", *address, tries=2)  # geçit eksik kalırsa doğrulama bunu bildirir
 
     def _loop(self, ports: set[int]) -> list[str]:
         on = self._flag("17.1.0")
@@ -793,7 +834,7 @@ class SnmpSession:
     def close(self) -> None:
         self._c.close()
 
-    def run(self, command: str, answers: Sequence[Any] = (), timeout: float = 30, reboots: bool = False) -> str:
+    def run(self, command: str, answers: Sequence[Any] = (), timeout: float = 30, reboots: bool = False, enough: float = 0) -> str:
         if not command:
             self._c.ask(ber.GET, [(UPTIME, ber.NULL)], tries=2)
             return ""
@@ -846,6 +887,7 @@ class SnmpSession:
             self.dev.read(st, extra)
             self.dev.address(st)
             mode = self.dev.ip_mode()
+            extra.waiting = self.dev.ip_waiting(st) if mode is None else ""
             extra.dhcp = None if mode is None else mode != 1
             for ln in self.dev.table("poe", [int(n) for n in st.ports]).splitlines():
                 n, admin, *_ = ln.split()

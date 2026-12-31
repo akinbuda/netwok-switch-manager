@@ -53,6 +53,34 @@ def test_smart_model_gets_a_fixed_address(lab, make, proto):  # noqa: F811
         x.ch.add(x.dev, [ManagementIp(vlan=10, address=f"{net}.78/25")])
 
 
+def old_b():
+    """A ve B üretimi: ayar doğrudan 2.1-2.4 altında."""
+    return fleet._smart("D-Link DGS-1210 F1", "127.0.43.10/24", 28, model="DGS-1210-28", version="3.10.008", root="10.76.15")
+
+
+def test_every_generation_has_its_own_place(lab):  # noqa: F811
+    places = {}
+    for make in (old_b, fleet.dlink_smart, fleet.dlink_smart_f, fleet.dlink_dgs1500):
+        x = lab(make, "snmp")
+        places[x.sim.ip_tails[0]] = make
+        net = x.dev.host.rsplit(".", 1)[0]
+        assert x.go(ManagementIp(address=f"{net}.77/24", gateway=f"{net}.1")).kind == "ok" and x.dev.host == f"{net}.77"
+        found(x)
+        assert x.ch.save(x.dev).kind == "saved" and x.go(ManagementDhcp()).kind == "ok"
+        assert x.ch.save(x.dev).kind == "saved"
+        # DHCP'deyken ayarlı adres 10.90.90.90 görünür; sabit adrese geri dönülebilmeli
+        assert x.go(ManagementIp(address="127.0.210.250/24", gateway="127.0.210.1")).kind == "ok" and x.dev.host == "127.0.210.250"
+    assert set(places) == {(2, 1, 0), (2, 5, 1, 0), (2, 4, 0)}
+
+
+def test_firmware_that_needs_a_restart_says_so(lab):  # noqa: F811
+    x = lab(fleet.dlink_smart_f, "snmp")
+    x.sim.traits = (*x.sim.traits, "slow_ip")
+    old = x.dev.host
+    o = x.go(ManagementIp(address=old.rsplit(".", 1)[0] + ".77/24"))
+    assert o.kind == "partial" and "yeniden başla" in o.title and ".77" in o.text and x.dev.host == old and x.dev.unsaved and not x.dev.pending
+
+
 def test_smart_without_dhcp_server_comes_back_after_restart(lab):  # noqa: F811
     x = lab(fleet.dlink_smart, "snmp")
     x.sim.traits = (*x.sim.traits, "no_dhcp")
@@ -72,7 +100,7 @@ def test_unknown_layout_is_never_written(lab):  # noqa: F811
     x.sim.traits = (*x.sim.traits, "no_ip_mib")
     n = len(x.sim.history)
     o = x.go(ManagementDhcp())
-    assert o.kind == "failed" and "web arayüzünden" in o.text and not [h for h in x.sim.history[n:] if h.startswith("set")]
+    assert o.kind == "failed" and "web arayüzünden" in o.text and "DGS-1210-28P" in o.text and "kök 10.76.21.1" in o.text and not [h for h in x.sim.history[n:] if h.startswith("set")]
 
 
 def test_dhcp_is_applied_alone(lab):  # noqa: F811

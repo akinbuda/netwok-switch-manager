@@ -1,0 +1,18 @@
+{% from "_macros.html" import steps %}
+{{ steps(4 if plan else 3, true) }}
+{% if errors %}<div class="notice bad" role="alert"><strong>Bilgileri düzeltin</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% elif error %}<div class="notice bad" role="alert"><strong>{{ error.title }}</strong>{% if error.detail %}<p>{{ error.detail }}</p>{% endif %}{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>
+{% elif plan %}
+<section class="draft">
+  <h2>Yapılacaklar</h2>
+  <ol>{% for x in plan.plans %}{% for t in x.summary %}<li>{{ t }}</li>{% endfor %}{% endfor %}
+    <li>Sıfırdan yeniden bağlanıp ayarları doğrula</li><li>Doğrulanırsa kalıcı kaydet</li></ol>
+  {% for x in plan.plans %}{% for w in x.warnings %}<p class="caution">{{ w }}</p>{% endfor %}{% endfor %}
+  {% for n in plan.notes %}<p class="caution">{{ n }}</p>{% endfor %}
+  {% if plan.join and not simulation %}<p class="caution">Bilgisayarınıza yeni ağdan geçici bir IP adresi eklenecek.</p>{% endif %}
+  <details><summary>Gönderilecek komutlar</summary><pre class="cli">{% for x in plan.plans %}{{ (x.commands + x.finish)|map('mask')|join('\n') }}
+{% endfor %}{{ plan.plans[-1].save }}</pre></details>
+  <form hx-post="/kurulum/{{ d.id }}/uygula" hx-target="#wizard" hx-disabled-elt="find .primary"><input type="hidden" name="onay" value="{{ plan.token }}">
+    <button class="btn primary"><span class="idle">Onayla ve kur</span><span class="busy">Kuruluyor ve doğrulanıyor, 1-2 dakika sürebilir. Kabloyu çıkarmayın…</span></button></form>
+</section>
+{% endif %}

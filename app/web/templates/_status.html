@@ -1,0 +1,4 @@
+<div id="status" role="status" aria-label="Durum özeti" {% if request.headers.get('hx-request') %}hx-swap-oob="true"{% endif %}>
+{% if d is defined and d and d.host %}<strong>{{ d.name }}</strong><span class="badge {{ d.status.value }}">{{ status_labels[d.status] }}</span><span class="mono quiet">{{ d.address }}</span><span class="quiet">{{ {'ssh': 'SSH', 'telnet': 'Telnet', 'serial': 'Konsol', 'snmp': 'SNMP'}[d.protocol.value] }}</span>{% if d.unsaved %}<span class="badge auth">Kalıcı kaydedilmedi</span>{% endif %}
+{% else %}{% set c = counts() %}<span class="quiet"><span data-count="all">{{ c.all }}</span> cihaz, <span data-count="connected">{{ c.connected }}</span> bağlı</span>{% if c.unsaved %}<span class="badge auth">{{ c.unsaved }} cihazda kaydedilmemiş değişiklik</span>{% endif %}{% endif %}
+</div>

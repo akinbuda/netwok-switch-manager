@@ -1,0 +1,5 @@
+id: dlink_dgs3000
+extends: dlink
+label: D-Link DGS-3000
+note: '"config vlan ..." komutlarını kullanan DGS-3000 ailesi.'
+options: { vlan_ref: { default: vlanid } }

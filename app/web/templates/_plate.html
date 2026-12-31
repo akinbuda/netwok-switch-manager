@@ -1,0 +1,22 @@
+{# Switch'in ön paneli. mini: cihaz listesindeki küçük hali. #}
+{% macro face(f, levels, mini, poe=none) %}{% set p = f.port %}{% set lv = levels.get(p.name, '') if p.enabled else '' %}{% set lit = p.link and p.enabled and f.active %}
+{%- set cls = ('off' if not p.enabled else 'up' if lit else 'down') ~ (' trunk' if p.mode.value == 'trunk') ~ (' ' ~ lv if lv and (f.active or not p.link)) ~ (' ' ~ f.kind) ~ (' poe-' ~ poe.status if poe and poe.status in ('delivering', 'fault') and f.kind == 'rj') -%}
+{%- if mini %}<i class="{{ cls }}"></i>{% else -%}
+<button type="button" class="jack {{ cls }}" data-port="{{ p.name }}" title="{{ p.name }}{{ f.side }}{{ ', ' ~ p.description if p.description }}: {{ 'kapatılmış' if not p.enabled else 'bağlantı var' if lit else 'bağlantı yok' }}{{ ', ' ~ {'loop': 'LOOP', 'suspect': 'loop olabilir', 'log': 'eski loop kaydı'}[lv] if lv }}{{ ', PoE ' ~ {'delivering': 'veriyor', 'searching': 'açık', 'off': 'kapalı', 'fault': 'sorunlu'}.get(poe.status, '') if poe }}{{ '. ' ~ f.note if f.note }}"><span>{{ f.label }}</span></button>
+{%- endif %}{% endmacro %}
+{% macro plate(d, st, vendor, levels, mini=false) %}{% set groups = st|faces if st else [] %}
+<div class="plate{{ ' mini' if mini }}{{ ' dense' if st and st.ports|length > 30 }}{{ ' dead' if not st }}">
+  <div class="plate-brand"><b>{{ vendor }}</b><span>{{ d.model or '' }}</span><em class="pwr {{ d.status.value }}"></em></div>
+  {% if st %}<div class="bays">{% for g in groups %}<div class="jacks {{ g.kind }}">{% for f in g.faces %}{{ face(f, levels, mini, st.poe.get(f.port.name)) }}{% endfor %}</div>{% endfor %}</div>
+  {% else %}<p>{{ 'Bağlanılamadı' if d.status.value not in ('unknown', 'connected') else 'Bağlanınca port ışıkları burada yanar' }}</p>{% endif %}
+</div>{% endmacro %}
+{% macro hero(d, st, vendor, report, oob=false) %}{% set levels = report.ports if report else {} %}
+<div id="plate" role="group" aria-label="Port görünümü" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {{ plate(d, st, vendor, levels) }}
+  <p class="legend"><span><i class="key up"></i>Bağlantı var</span><span><i class="key"></i>Bağlantı yok</span><span><i class="key off"></i>Kapatılmış</span><span><i class="key trunk"></i>Trunk</span>{% if st.poe %}<span><i class="key bolt"></i>PoE veriyor</span>{% endif %}{% if levels %}<span><i class="key loop"></i>Loop veya şüphesi</span>{% endif %}
+  {% if st.ports.values()|selectattr('combo')|list %}<span class="combo-note">T ve S aynı portun iki girişidir (RJ45 ve SFP). Aynı anda yalnızca biri çalışır.</span>{% endif %}</p>
+  {% if report and report.verdict in ('loop', 'suspect') %}
+  <div class="alarm {{ report.verdict }}" role="alert"><strong>{{ 'Loop tespit edildi' if report.verdict == 'loop' else 'Loop olabilir' }}</strong>
+    <span>{{ 'Portlar' if report.ports|length > 1 else 'Port' }}: {% for p, lv in report.ports.items() if lv != 'log' %}<button type="button" class="port-chip" data-goto="{{ p }}">{{ p }}</button> {% endfor %}</span>
+    <button type="button" class="btn" data-tab="tab-diag">Ayrıntıyı göster</button></div>{% endif %}
+</div>{% endmacro %}

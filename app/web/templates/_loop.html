@@ -1,0 +1,22 @@
+{% if loop_report %}{% set v = loop_report.verdict %}
+<section class="verdict {{ v }}" role="status">
+  <h2>{{ {'loop': 'Loop tespit edildi', 'suspect': 'Loop olabilir', 'log': 'Şu an loop görünmüyor, kayıtlarda iz var', 'clean': 'Loop belirtisi yok'}[v] }}</h2>
+  <p>{% if loop_report.pairs %}{% for a, b in loop_report.pairs %}<strong>Port {{ a }} ile port {{ b }} birbirine bağlı.</strong> {% endfor %}Kablonun bir ucunu çıkarın.{% else %}{{ {'loop': 'Aşağıdaki portlardaki kabloları kontrol edin. İki portu birbirine bağlayan kabloyu bulup bir ucunu çıkarın.',
+         'suspect': 'Kesin değil, ama aşağıdaki portlar loop gibi davranıyor. Bu portlardaki kabloları kontrol edin.',
+         'log': 'Kayıtlar eski olabilir. Saatlerine bakın.',
+         'clean': 'Bakılan işaretlerin hiçbirinde sorun çıkmadı.'}[v] }}{% endif %}</p>
+  {% if loop_report.ports %}<ul class="suspects">{% for p, lv in loop_report.ports.items() %}<li class="{{ lv }}">
+    <span class="port-chip">{{ p }}</span>
+    <div>{% for f in loop_report.of(p) %}<p><strong>{{ f.signal }}:</strong> {{ f.text }}</p>{% endfor %}</div>
+    {% if can_shut and lv != 'log' %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/degisiklik" hx-target="#changes" hx-vals='{{ {"kind": "port_admin", "port": p, "enabled": "false"}|tojson }}'>Portu kapatmayı hazırla</button>{% endif %}
+  </li>{% endfor %}</ul>
+  {% if can_shut and v != 'log' %}<p class="quiet">Port hemen kapanmaz; komutu görüp onaylarsınız. Bilgisayarınızın ya da üst switch'in bağlı olduğu portu kapatırsanız erişiminiz kesilir. Kalıcı kaydetmezseniz switch yeniden başlayınca port açılır.</p>{% endif %}{% endif %}
+  {% set side = loop_report.findings|selectattr('level', 'equalto', 'side')|list %}
+  {% if side %}<details><summary>Diğer portlardaki belirtiler ({{ side|map(attribute='port')|unique|list|length }} port)</summary>
+    <p class="quiet">Bunlar büyük olasılıkla yukarıdaki loop'un yan etkisi veya eski kayıtlar. Kabloyu çıkarıp kontrolü tekrarlayın.</p>
+    {% for f in side %}<p class="quiet"><strong>Port {{ f.port }}, {{ f.signal }}:</strong> {{ f.text }}</p>{% endfor %}</details>{% endif %}
+  {% for f in loop_report.findings if f.level == 'info' %}<p class="quiet">Port {{ f.port }}: {{ f.text }}</p>{% endfor %}
+  {% if loop_report.stp is false %}<p class="caution">Bu switch'te STP kapalı görünüyor. Bir loop olursa switch kendini koruyamaz. Cihaz sayfasındaki Koruma sekmesinden açabilirsiniz.</p>{% endif %}
+  {% if loop_report.findings|selectattr('signal', 'equalto', 'Cihaz kaydı')|list %}<p class="actions"><button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/kayit-sil" hx-target="#pane-diag" hx-disabled-elt="this" hx-confirm="Switch'in kayıtlarının (log) tamamı silinir. Önce bir kopyası bilgisayara kaydedilir. Switch yeniden başlamaz, ayarlar değişmez. Devam edilsin mi?"><span class="idle">Kayıtlardaki loop izlerini sil</span><span class="busy">Siliniyor…</span></button></p>{% endif %}
+  <p class="quiet">Bakılan: {{ loop_report.checked|join(', ') or 'hiçbiri' }}.{% if loop_report.unread %} Bu cihazda okunamayan: {{ loop_report.unread|join(', ') }}.{% endif %}</p>
+</section>{% endif %}

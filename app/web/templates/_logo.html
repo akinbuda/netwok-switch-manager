@@ -1,0 +1,3 @@
+{% if logo_error %}<div class="notice bad" role="alert">{{ logo_error }}</div>{% endif %}
+{% if logo %}<div class="logo-box"><img src="/rapor/logo.png?{{ stamp or 0 }}" alt="Firma logosu"><button type="button" class="btn" hx-post="/rapor/logo/sil" hx-target="#logo">Logoyu kaldır</button></div>{% endif %}
+<form class="inline" hx-post="/rapor/logo" hx-target="#logo" hx-encoding="multipart/form-data"><label>{{ 'Logoyu değiştir' if logo else 'Firma logosu' }}<input type="file" name="dosya" accept="image/png,image/jpeg,image/webp" required></label><button class="btn">Yükle</button></form>

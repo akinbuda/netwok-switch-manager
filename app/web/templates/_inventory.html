@@ -1,0 +1,12 @@
+{% if job and job.running %}<div hx-get="/cihaz-listesi/durum" hx-trigger="load delay:1s" hx-target="#inventory"><p class="live" role="status">{% if job.done < job.total %}Switch'ler okunuyor: {{ job.done }} / {{ job.total }}{% else %}IP adresleri eşleştiriliyor…{% endif %}</p><progress max="{{ job.total or 1 }}" value="{{ job.done }}"></progress></div>
+{% elif job and job.error %}<div class="notice bad" role="alert">{{ job.error }}</div>
+{% elif job %}
+{% if job.problems %}<div class="notice warn"><strong>Okunamayan switch'ler</strong><ul>{% for n, why in job.problems %}<li>{{ n }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}
+{% if job.rows %}<div class="listbar"><label class="field">Ara <input id="find-row" type="search" placeholder="IP, MAC, ad, switch veya port"></label><span class="quiet" id="row-count" role="status">{{ job.rows|length }} cihaz</span>
+<span class="actions"><a class="btn" href="/cihaz-listesi/indir.xlsx" download>Excel indir</a><a class="btn" href="/cihaz-listesi/indir.csv" download>CSV</a></span></div>
+<div class="scroll"><table class="list compact" id="find-table"><thead><tr><th>IP adresi</th><th>Cihaz</th><th>MAC adresi</th><th>Switch</th><th>Port</th><th>VLAN</th></tr></thead><tbody>
+{% for r in job.rows %}<tr><td class="mono">{{ r.ips|join(', ') or 'Bilinmiyor' }}</td><td>{{ r.name or r.vendor or 'Bilinmiyor' }}{% if r.name and r.vendor %}<span class="sub">{{ r.vendor }}</span>{% endif %}</td><td class="mono">{{ r.mac }}</td>
+<td>{% if r.device_id %}<a href="/cihaz/{{ r.device_id }}#port={{ r.port|urlencode }}">{{ r.device }}</a>{% else %}Bulunamadı{% endif %}{% if r.site %}<span class="sub">{{ r.site }}</span>{% endif %}</td><td>{{ r.port }}{% if r.port_text %}<span class="sub">{{ r.port_text }}</span>{% endif %}{% if r.shared > 1 %}<span class="sub">Portta {{ r.shared }} adres var</span>{% endif %}</td><td>{{ r.vlan or '' }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="quiet">Hazırlandı: {{ job.at.strftime('%d.%m.%Y %H:%M') }}. Portta birden çok adres varsa o portun arkasında başka bir switch veya access point olabilir. IP adresi, switch o VLAN'da ağ geçidiyse veya cihaz bilgisayarınızla aynı ağdaysa görünür.</p>
+{% else %}<div class="empty"><h2>Cihaz bulunamadı</h2><p>Switch'lerin MAC tablosu boş veya okunamadı.</p></div>{% endif %}
+{% endif %}

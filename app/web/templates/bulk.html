@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Toplu işlem · Switch Aracı{% endblock %}
+{% set tab = tab or 'common' %}
+{% block main %}
+<div class="head"><h1>Toplu işlem</h1><div class="actions"><a class="btn" href="/sablonlar">Komut şablonları</a></div></div>
+<p class="lead">Değişiklik önce seçtiğiniz tek bir cihazda denenir. Siz onaylayınca kalan cihazlara sırayla uygulanır, ilk sorunda durur. Hiçbir cihaza önizlemeyi görmeden komut gitmez.</p>
+{% if errors %}<div class="notice bad" role="alert"><strong>Hazırlanmadı</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if not devices %}<div class="empty"><h2>Uygun cihaz yok</h2><p>Önce switch'lerinizi ekleyin. Salt okunur desteklenen markalar ve konsol bağlantıları toplu işleme alınmaz.</p></div>{% else %}
+<div class="tabs" role="tablist">
+  {% for id, label in [('common', 'Ortak ayarlar'), ('net', 'VLAN: bütün ağ'), ('file', 'CSV / Excel dosyasından'), ('template', 'Komut şablonu')] %}
+  <button role="tab" type="button" id="tab-{{ id }}" aria-controls="pane-{{ id }}" aria-selected="{{ 'true' if id == tab else 'false' }}">{{ label }}</button>{% endfor %}
+</div>
+<section id="pane-common" role="tabpanel" aria-labelledby="tab-common" {% if tab != 'common' %}hidden{% endif %}>
+  <form method="post" action="/toplu/ortak" class="form" autocomplete="off">
+    <p class="quiet">Yalnızca değiştirmek istediğiniz alanları doldurun.</p>
+    {% set f = (v or {}) if tab == 'common' else {} %}
+    <div class="pair"><label class="narrow">VLAN<input name="vlan" type="number" min="2" max="4094" value="{{ f.vlan or '' }}"></label><label>VLAN adı<input name="vlan_name" maxlength="32" value="{{ f.vlan_name or '' }}" placeholder="KAMERA2"></label></div>
+    <div class="pair"><label>Saat (NTP) sunucusu<input name="ntp" class="mono" value="{{ f.ntp or '' }}" placeholder="192.168.1.1"></label><label>DNS sunucusu<input name="dns" class="mono" value="{{ f.dns or '' }}" placeholder="192.168.1.1"></label></div>
+    <fieldset><legend>Yönetici kullanıcı {{ tip('Uygulamanın bağlandığı kullanıcıysa kayıtlı şifre de güncellenir.') }}</legend>
+      <label>Kullanıcı adı<input name="username" maxlength="15" value="{{ f.username or '' }}"></label>
+      <div class="pair"><label>Şifre<input name="password" type="password" maxlength="15" autocomplete="new-password"></label><label>Şifre (tekrar)<input name="password2" type="password" maxlength="15" autocomplete="new-password"></label></div></fieldset>
+    {% include "_pick.html" %}
+    <button class="btn primary">Hazırla ve önizle</button>
+  </form>
+</section>
+<section id="pane-net" role="tabpanel" aria-labelledby="tab-net" {% if tab != 'net' %}hidden{% endif %}>
+  <form class="form" hx-post="/toplu/ag-vlan" hx-target="#netvlan" hx-disabled-elt="find .primary" autocomplete="off">
+    <p>VLAN'ı bir kez yazın. Program seçtiğiniz switch'lerin arasındaki hatları bulur ve VLAN'ı o portlara da etiketli olarak ekler. Markaların farklı olması sorun değildir.</p>
+    <fieldset class="flat"><legend>İşlem</legend><label class="check"><input type="radio" name="ne" value="ekle" checked> Ekle</label><label class="check"><input type="radio" name="ne" value="sil"> Kaldır<small>VLAN'daki etiketsiz portlar VLAN 1'e döner.</small></label></fieldset>
+    <div class="pair"><label class="narrow">VLAN<input name="vlan" type="number" min="2" max="4094" required></label><label>VLAN adı<input name="vlan_name" maxlength="32" placeholder="MISAFIR"></label></div>
+    {% include "_pick.html" %}
+    <button class="btn primary">Hatları bul ve planı göster</button>
+  </form>
+  <div id="netvlan" class="after" aria-live="polite"></div>
+</section>
+<section id="pane-file" role="tabpanel" aria-labelledby="tab-file" {% if tab != 'file' %}hidden{% endif %}>
+  <form method="post" action="/toplu/dosya" class="form" enctype="multipart/form-data">
+    <p>Port açıklamalarını ve VLAN'ları dosyadan alır. En kolayı mevcut listeyi indirip düzenlemektir: <a href="/disa-aktar/portlar.xlsx">Excel</a>, <a href="/disa-aktar/portlar.csv">CSV</a>. Listede yalnızca bu oturumda bağlandığınız cihazlar yer alır.</p>
+    <ul class="quiet"><li>Boş hücre: o ayara dokunulmaz.</li><li>Açıklamada tek başına "-": açıklama silinir.</li><li>Yalnızca VLAN dolu: port o VLAN'da access olur.</li><li>Etiketli VLAN dolu: port trunk olur, VLAN sütunu etiketsiz VLAN sayılır.</li><li>Tek satır bile hatalıysa hiçbir satır alınmaz.</li></ul>
+    <label>Dosya<input type="file" name="file" accept=".csv,.xlsx" required></label>
+    <button class="btn primary">Hazırla ve önizle</button>
+  </form>
+</section>
+<section id="pane-template" role="tabpanel" aria-labelledby="tab-template" {% if tab != 'template' %}hidden{% endif %}>
+  <form method="post" action="/toplu/sablon" class="form" autocomplete="off">
+    <label>Şablon<select name="sablon" required hx-get="/toplu/sablon" hx-target="#template-fields"><option value="">Seçin</option>{% for x in templates_ %}<option value="{{ x.id }}" {% if t and t.id == x.id %}selected{% endif %}>{{ x.name }}</option>{% endfor %}</select></label>
+    <div id="template-fields" class="form">{% if t %}{% include "_template_form.html" %}{% endif %}</div>
+  </form>
+</section>
+{% endif %}
+{% if jobs %}<h2>Bu oturumdaki işler</h2><div class="scroll"><table class="list compact"><thead><tr><th>Saat</th><th>İş</th><th>Durum</th></tr></thead><tbody>
+{% for j in jobs %}<tr><td>{{ j.created.strftime('%H:%M') }}</td><td><a class="name" href="/toplu/is/{{ j.id }}">{{ j.title }}</a></td><td>{{ {'preparing': 'Hazırlanıyor', 'ready': 'Başlatılmadı', 'canary': 'Deneniyor', 'review': 'Onayınızı bekliyor', 'running': 'Sürüyor', 'done': 'Bitti', 'stopped': 'Durdu'}[j.stage] }}, {{ j.count('saved') }} / {{ j.items|length }} cihaz tamam</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% endblock %}

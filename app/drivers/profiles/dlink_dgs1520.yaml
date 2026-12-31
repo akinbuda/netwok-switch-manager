@@ -1,0 +1,4 @@
+id: dlink_dgs1520
+extends: dlink_ios
+label: D-Link DGS-1520
+note: 'Cisco benzeri "switchport ..." komutlarını kullanır.'

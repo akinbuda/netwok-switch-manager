@@ -1,0 +1,32 @@
+id: ubiquiti_edgeswitch
+vendor: Ubiquiti
+label: Ubiquiti EdgeSwitch
+note: Salt okunur. UniFi switch'ler denetleyiciden yönetilir; elle yapılan ayarı denetleyici geri alır.
+verified: none
+netmiko_type: ubiquiti_edgeswitch
+factory_login: 'Kullanıcı adı ubnt, şifre ubnt.'
+session:
+  prompt: '^(?:\([^)]+\)|\S+)\s?[#>]$'
+  enable: true
+  more: '--More--.*'
+detect: { command: show version, regex: 'EdgeSwitch|UBNT|Ubiquiti|UniFi' }
+facts:
+  commands: [show version, show sysinfo]
+  hostname: '^System Name\.+\s*(\S+)'
+  model: '^Machine Model\.+\s*(\S+)'
+  version: '^Software Version\.+\s*(\S+)'
+  serial: '^Serial Number\.+\s*(\S+)'
+  mac: '^Burned In MAC Address\.+\s*(\S+)'
+parse:
+  config: show running-config
+  status: show interfaces status all
+  status_row: '^(?P<port>\d+/\d+)\s.*?\b(?P<link>Up|Down)\b'
+  default_mode: hybrid
+errors: ['^\s*%\s*Invalid|^\s*(?:Command not found|Incomplete)']
+diag:
+  macs:
+    command: show mac-addr-table
+    row: '^\s*(?P<vlan>\d+)\s+(?P<mac>(?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+(?P<port>\S+)'
+  lldp:
+    command: show lldp remote-device all
+    row: '^(?P<port>\d+/\d+)\s+\d+\s+(?P<chassis>\S+)\s+(?P<remote_port>\S+)\s*(?P<name>\S*)'

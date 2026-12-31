@@ -1,0 +1,59 @@
+{% macro ico(d) %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d }}"/></svg>{% endmacro %}
+{% macro item(href, key, label, path, n=0) %}<a href="{{ href }}" title="{{ label }}" {% if nav == key %}aria-current="page"{% endif %}>{{ ico(path) }}<span>{{ label }}</span>{% if n and nav != key %}<b class="count" aria-label="{{ n }} yeni">{{ n if n < 100 else "99+" }}</b>{% endif %}</a>{% endmacro %}
+<!doctype html>
+<html lang="tr" data-theme="{{ settings.theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"selfRequestsOnly":true,"historyCacheSize":0,"attributesToSettle":["class"]}'>
+<title>{% block title %}Switch Aracı{% endblock %}</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/static/fonts/mona-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{ stamp }}">
+<script src="/static/htmx.min.js?v={{ stamp }}" defer></script>
+<script src="/static/app.js?v={{ stamp }}" defer></script>
+</head>
+<body>
+<aside class="side">
+  <a class="brand" href="/" aria-label="Switch Aracı"><span class="brand-ports" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">Switch Aracı</span></a>
+  <nav aria-label="Ana menü">
+    {{ item('/', 'devices', 'Cihazlar', 'M3 5h18v6H3zM3 13h18v6H3zM7 8h.01M7 16h.01M11 8h6M11 16h6') }}
+    {{ item('/ilk-kurulum', 'setup', 'İlk kurulum', 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4') }}
+    {{ item('/teshis', 'field', 'Teşhis', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21') }}
+    {{ item('/loop', 'loop', 'Hızlı loop kontrolü', 'M17 3l4 4-4 4M21 7H8a5 5 0 0 0-5 5M7 21l-4-4 4-4M3 17h13a5 5 0 0 0 5-5') }}
+    {{ item('/toplu', 'bulk', 'Toplu işlem', 'M12 3 3 8l9 5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5') }}
+    {{ item('/degistir', 'replace', 'Switch değiştir', 'M4 4h16v5H4zM4 15h16v5H4zM12 9v5M9.5 12 12 14.5 14.5 12') }}
+    {{ item('/firmware', 'firmware', 'Firmware', 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4') }}
+    <hr>
+    {{ item('/harita', 'map', 'Ağ haritası', 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4') }}
+    {{ item('/cihaz-listesi', 'inventory', 'IP ve cihaz listesi', 'M4 5h2M4 12h2M4 19h2M9 5h11M9 12h11M9 19h11') }}
+    {{ item('/uyarilar', 'alerts', 'Uyarılar', 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4', app_state.alerts.unread) }}
+    {{ item('/oto-yedek', 'backup', 'Otomatik yedek', 'M12 7v5l3 2M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4') }}
+    {{ item('/rapor', 'report', 'Rapor', 'M6 3h8l5 5v13H6zM14 3v5h5M9 17v-3M12 17v-6M15 17v-2') }}
+    <hr>
+    {{ item('/port-profilleri', 'ports', 'Port profilleri', 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M6 10v4M12 16v4') }}
+    {{ item('/markalar', 'brands', 'Markalar', 'M4 4h7l9 9-7 7-9-9zM8 8h.01') }}
+    {{ item('/kayitlar', 'logs', 'Kayıtlar', 'M6 3h9l4 4v14H6zM9 11h7M9 15h7M9 7h3') }}
+    {{ item('/ayarlar', 'settings', 'Ayarlar', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2') }}
+  </nav>
+  <footer>Sürüm {{ version }}</footer>
+</aside>
+<div>
+<header class="bar">
+  {% include "_status.html" %}
+  <div class="bar-end">
+    {% if simulation %}<span class="simtag">Simülasyon<span class="simnote">: gerçek ağa dokunulmaz</span></span>{% endif %}
+    <button class="icon" id="theme" type="button" aria-label="Açık veya koyu tema" title="Açık / koyu tema">{{ ico('M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z') }}</button>
+    {% if app_state.can_close %}<form method="post" action="/kapat" data-confirm="Uygulama kapatılsın mı? Geçici ağ ayarları varsa kaldırılır."><button class="btn">Uygulamayı kapat</button></form>{% endif %}
+  </div>
+</header>
+<main>
+{% if not simulation and not passwords_persist %}
+<div class="notice warn"><strong>Şifre kasası kullanılamıyor.</strong> Şifreler yalnızca bellekte tutulur, uygulama kapanınca yeniden girmeniz gerekir.</div>
+{% endif %}
+{% block main %}{% endblock %}
+</main>
+</div>
+<div id="failed" class="toast" role="alert" hidden>Uygulamayla bağlantı kesildi. Uygulamayı yeniden başlatın.</div>
+</body>
+</html>

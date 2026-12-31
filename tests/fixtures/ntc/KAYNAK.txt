@@ -1,0 +1,1 @@
+Bu klasördeki .raw dosyaları ntc-templates projesinden (https://github.com/networktocode/ntc-templates, Apache-2.0) değiştirilmeden alınmış cihaz çıktılarıdır. Yalnızca testlerde kullanılır. Lisans: LICENSE

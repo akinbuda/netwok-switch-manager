@@ -1,0 +1,511 @@
+id: hp_comware
+vendor: HP / Aruba
+label: HPE / H3C Comware (5120, 5130, 5500...)
+verified: simulator
+netmiko_type: hp_comware
+factory_login: 'Fabrika ayarında çoğunlukla şifre sorulmaz. Alanları boş bırakın veya kullanıcı adına admin yazın.'
+session:
+  logout: quit
+  prompt: '^(?:<[^<>\s]+>|\[[^\[\]\s]+\])$'
+  config_prompt: '^\['
+  config_enter: [system-view]
+  config_exit: return
+detect: { command: display version, regex: 'comware|h3c' }
+facts:
+  commands: [display version, display device manuinfo]
+  hostname: '^\s*sysname (\S+)'
+  model: '^(?:HPE?|H3C|HP Comware)\s+(.+?)\s+uptime'
+  version: 'Version\s+([\d.]+,\s*Release\s+\w+)'
+  serial: 'DEVICE_SERIAL_NUMBER\s*:\s*(\S+)'
+  mac: 'MAC_ADDRESS\s*:\s*(\S+)'
+parse:
+  config: display current-configuration
+  status: display interface brief
+  status_row: '^(?P<port>[A-Za-z]+\d+(?:/\d+)+)\s+(?P<link>UP|DOWN|ADM|Stby)\b(?:\s+(?P<speed>\S+\s+\S+))?'
+  port_alias: { Ten-GigabitEthernet: XGE, GigabitEthernet: GE, FortyGigE: FGE, Ethernet: Eth }
+  vlan_list: '^vlan (\d+ to \d+)$'
+  vlan_header: '^vlan (\d+)$'
+  vlan_name: '^(?:name|description) (.+)$'
+  interface_header: '^interface ((?:Ten-)?(?:GigabitEthernet|Ethernet|FortyGigE)\d+(?:/\d+)+)$'
+  mode: '^port link-type (\w+)$'
+  access_vlan: '^port access vlan (\d+)$'
+  trunk_native: '^port trunk pvid vlan (\d+)$'
+  trunk_allowed: '^port trunk permit vlan (.+)$'
+  trunk_removed: '^undo port trunk permit vlan (.+)$'
+  default_mode: access
+  trunk_default: one
+  svi_header: '^interface Vlan-interface(\d+)$'
+  gateway: '^\s*ip route-static 0\.0\.0\.0 (?:0\.0\.0\.0|0) (\d\S+)'
+  special: '^(?:port link-aggregation group \d+.*|port hybrid .+|port link-mode route)$'
+presets:
+  - label: Comware 5
+    version: '^5\.'
+    options: { user_style: v5 }
+options:
+  user_style:
+    label: Kullanıcı komutları
+    default: v7
+    choices:
+      v7: { label: 'Comware 7 (class manage, network-admin)' }
+      v5: { label: 'Comware 5 (level 3)' }
+  save_cmd:
+    label: Kalıcı kaydetme komutu
+    default: save
+    choices:
+      save: { label: 'save (sorulara otomatik yanıt)' }
+      force: { label: 'save force (soru sormaz)' }
+answers:
+  - { expect: '\[Y/N\]\s*:?', send: y }
+  - { expect: 'modulus.*\[default\s*=\s*\d+\]\s*:?', send: '2048' }
+errors:
+  - '^\s*%\s*(?:Unrecognized|Incomplete|Ambiguous|Wrong|Too many)'
+  - '^\s*(?:Error|Permission denied)\b'
+commands:
+  port_security: |
+    {% if enabled %}
+    port-security enable
+    {% endif %}
+    interface {{ port }}
+    {% if cur.secure or not enabled %}
+    undo port-security port-mode
+    {% endif %}
+    {% if enabled %}
+    port-security max-mac-count {{ max }}
+    port-security port-mode autolearn
+    {% else %}
+    undo port-security max-mac-count
+    {% endif %}
+    quit
+  dhcp_guard: |
+    {% if enabled %}
+    dhcp snooping enable
+    {% for p in trust_add %}
+    interface {{ p }}
+    dhcp snooping trust
+    quit
+    {% endfor %}
+    {% for p in trust_del %}
+    interface {{ p }}
+    undo dhcp snooping trust
+    quit
+    {% endfor %}
+    {% else %}
+    {% for p in state.dhcp_trusted %}
+    interface {{ p }}
+    undo dhcp snooping trust
+    quit
+    {% endfor %}
+    undo dhcp snooping enable
+    {% endif %}
+  lag_create: |
+    interface {{ name }}
+    link-aggregation mode dynamic
+    quit
+    {% for p in ports %}
+    interface {{ p.name }}
+    port link-aggregation group {{ group }}
+    quit
+    {% endfor %}
+  lag_delete: undo interface {{ name }}
+  user_delete: undo local-user {{ username }}{{ '' if opt.user_style == 'v5' else ' class manage' }}
+  snmp_add: |
+    snmp-agent
+    snmp-agent sys-info version v2c
+    snmp-agent community read {{ '' if opt.user_style == 'v5' else 'simple ' }}{{ community }}
+  snmp_delete: undo snmp-agent community {{ community }}
+  hostname: sysname {{ name }}
+  vlan_create: |
+    vlan {{ vlan }}
+    name {{ name }}
+    quit
+  vlan_delete: undo vlan {{ vlan }}
+  port_access: |
+    interface {{ port }}
+    {% if cur.mode != 'access' %}
+    port link-type access
+    {% endif %}
+    port access vlan {{ vlan }}
+    quit
+  port_trunk: |
+    interface {{ port }}
+    {% if cur.mode != 'trunk' %}
+    port link-type trunk
+    {% endif %}
+    {% if (cur.pvid if cur.mode == 'trunk' else 1) != native %}
+    port trunk pvid vlan {{ native }}
+    {% endif %}
+    {% if add %}
+    port trunk permit vlan {{ add | to }}
+    {% endif %}
+    {% if remove %}
+    undo port trunk permit vlan {{ remove | to }}
+    {% endif %}
+    quit
+  port_description: |
+    interface {{ port }}
+    {{ 'description ' ~ text if text else 'undo description' }}
+    quit
+  port_admin: |
+    interface {{ port }}
+    {{ 'undo shutdown' if enabled else 'shutdown' }}
+    quit
+  port_poe: |
+    interface {{ port }}
+    {{ 'poe enable' if enabled else 'undo poe enable' }}
+    quit
+  port_speed: |
+    interface {{ port }}
+    {% if speed == 'auto' %}
+    undo speed
+    undo duplex
+    {% else %}
+    speed {{ speed.split('-')[0] }}
+    duplex {{ speed.split('-')[1] }}
+    {% endif %}
+    quit
+  dns: dns server {{ server }}
+  ntp: |
+    ntp-service enable
+    clock protocol ntp
+    ntp-service unicast-server {{ server }}
+  user: |
+    {% if opt.user_style == 'v5' %}
+    local-user {{ username }}
+    password cipher {{ password }}
+    service-type ssh telnet terminal
+    authorization-attribute level 3
+    {% else %}
+    local-user {{ username }} class manage
+    password simple {{ password }}
+    service-type ssh telnet terminal
+    authorization-attribute user-role network-admin
+    {% endif %}
+    quit
+  ssh: |
+    public-key local create rsa
+    ssh server enable
+    {{ 'user-interface vty 0 4' if opt.user_style == 'v5' else 'line vty 0 63' }}
+    authentication-mode scheme
+    quit
+  mgmt_dhcp: |
+    interface Vlan-interface{{ vlan }}
+    ip address dhcp-alloc
+    quit
+  mgmt_ip: |
+    {% if gateway and gateway != old_gateway %}
+    {% if old_gateway %}
+    undo ip route-static 0.0.0.0 0 {{ old_gateway }}
+    {% endif %}
+    ip route-static 0.0.0.0 0 {{ gateway }}
+    {% endif %}
+    {% if not same_ip %}
+    interface Vlan-interface{{ vlan }}
+    ip address {{ ip }} {{ mask }}
+    {% endif %}
+  mgmt_remove: undo interface Vlan-interface{{ vlan }}
+save:
+  command: "{{ 'save force' if opt.save_cmd == 'force' else 'save' }}"
+  answers:
+    - { expect: '\[Y/N\]\s*:?', send: y }
+    - { expect: 'press the enter key\)\s*:?', send: '' }
+  success: 'success'
+diag:
+  arp: 'display arp'
+  macs:
+    command: display mac-address
+    row: '^\s*(?P<mac>[0-9a-f]{4}[\-.][0-9a-f]{4}[\-.][0-9a-f]{4})\s+(?P<vlan>\d+)\s+\w+(?: \w+)?\s+(?P<port>\S+\d)\s'
+  lldp:
+    command: [display lldp neighbor-information verbose, display lldp neighbor-information]
+    split: '^LLDP neighbor-information of port \d+\s*\[(?P<port>[^\]]+)\]'
+    fields:
+      chassis: '^\s*Chassis ID\s*:\s*(.+)$'
+      remote_port: '^\s*Port ID\s*:\s*(.+)$'
+      name: '^\s*System name\s*:[ \t]*(.+)$'
+      model: '^\s*System description\s*:[ \t]*(.+)$'
+      ip: '^\s*Management address\s*:\s*(\d\S+)'
+  errors:
+    command: display interface
+    split: '^(?P<port>[A-Z][A-Za-z\-]+\d+(?:/\d+)+)(?: current state.*)?$'
+    fields:
+      rx: '(\d+) input errors'
+      crc: '(\d+) CRC'
+      tx: '(\d+) output errors'
+  traffic:
+    command: display interface
+    split: '^(?P<port>[A-Z][A-Za-z\-]+\d+(?:/\d+)+)(?: current state.*)?$'
+    fields: { rx: '^\s*Input \(total\):\s*\d+ packets, (\d+) bytes', tx: '^\s*Output \(total\):\s*\d+ packets, (\d+) bytes' }
+loop:
+  guard:
+    command: display loopback-detection
+    row: '^\s*(?P<port>[A-Z][\w\-]*\d+(?:/\d+)+)\s+(?P<status>Shutdown|Block|No-learning|None|Loop\w*)\b'
+  guard_hit: 'shutdown|block|no-learning|loop|none'
+  stp:
+    command: display stp brief
+    row: '^\s*\d+\s+(?P<port>\S+\d)\s+(?P<role>[A-Z]{4})\s+(?P<status>\S+)'
+  counters:
+    command: display interface
+    split: '^(?P<port>[A-Z][A-Za-z\-]+\d+(?:/\d+)+)(?: current state.*)?$'
+    fields:
+      bcast: 'Input[\s\S]*?(\d+) broadcasts?'
+  log: [display logbuffer reverse, display logbuffer]
+  clear_log: reset logbuffer
+strip:
+  - { title: paket filtresi (ACL), match: '^packet-filter .+ (?:inbound|outbound).*$', undo: 'undo {{ line }}' }
+  - { title: port güvenliği, match: '^port-security port-mode .+$', undo: undo port-security port-mode, covers: '^port-security ' }
+  - { title: port yalıtımı, match: '^port-isolate enable.*$', undo: undo port-isolate enable }
+factory:
+  commands: [reset saved-configuration main, reboot]
+  answers:
+    - { expect: '\bsave\b[^\n]*\[Y/N\]\s*:?', send: n }
+    - { expect: '\[Y/N\]\s*:?', send: y }
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - { id: stp, on_line: '^\s*stp global enable', enable: stp global enable, disable: undo stp global enable }
+  - id: loop_guard
+    on_line: '^\s*loopback-detection global enable'
+    enable: |
+      loopback-detection global enable vlan all
+      loopback-detection global action shutdown
+    disable: undo loopback-detection global enable vlan all
+  - id: storm
+    per: port
+    on_line: '^\s+broadcast-suppression \d+'
+    enable: |
+      {% for p in ports %}
+      interface {{ p }}
+      broadcast-suppression 10
+      quit
+      {% endfor %}
+    disable: |
+      {% for p in ports %}
+      interface {{ p }}
+      undo broadcast-suppression
+      quit
+      {% endfor %}
+  - { id: lldp, on_line: '^\s*lldp global enable', enable: lldp global enable, disable: undo lldp global enable }
+poe:
+  tables:
+    - command: display poe interface
+      row: '^\s*(?P<port>[A-Z]\S*\d)\s+(?P<admin>Enabled|Disabled)\s+(?P<priority>Low|High|Critical)\s+(?P<watt>[\d.]+)\s+(?:On|Off|Power\S*)\s+(?P<cls>\d|-)\s+(?P<status>\S.*)$'
+# Firmware. Komutlar üretici belgelerindeki yazıma göredir, gerçek cihazda doğrulanmadı.
+firmware:
+  ext: [.ipe, .bin]
+  space: { command: 'dir flash:', regex: '\(?([\d,]+) KB free\)?', unit: 1024 }
+  upload: tftp {{ server }} get {{ file }}
+  verify: 'dir flash:'
+  verified: '(?<!\d){{ re_size }}\s.*{{ re_file }}'
+  activate: ['boot-loader file flash:/{{ file }} all main']
+  reboot: reboot
+  answers:
+    - { expect: '\bsave\b[^\n]*\[Y/N\]\s*:?', send: n }
+    - { expect: '\[Y/N\]\s*:?', send: y }
+  keeps: Eski yazılım dosyası switch'te silinmez.
+  note: Yığın (stack) halindeki switch'lerde kullanmayın.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'Bridge-Aggregation{}', header: '^interface Bridge-Aggregation(\d+)$', member: '^port link-aggregation group (\d+)' }
+accounts: { users: '^local-user (\S+)', snmp: '^\s*snmp-agent community (?:read|write) (?P<cipher>cipher )?(?P<name>\S+).*$' }
+reboot:
+  command: reboot
+  answers:
+    - { expect: '\bsave\b[^\n]*\[Y/N\]\s*:?', send: n }
+    - { expect: '\[Y/N\]\s*:?', send: y }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_on: '^port-security port-mode (?:autolearn|secure)', port_max: '^port-security max-mac-count (\d+)', dhcp_on: '^\s*dhcp snooping enable', trust: '^dhcp snooping trust$' }
+cable:
+  config: true
+  start: ['interface {{ port }}', 'virtual-cable-test']
+  answers: [{ expect: '\[Y/N\]\s*:?', send: y }]
+  row: '^\s*Cable status:\s*(?P<status>[^,]+?)(?:,\s*(?P<length>\d+) met(?:er|re).*)?$'
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  isolate:
+    add: |
+      port-isolate group 1
+      interface {{ port }}
+      port-isolate enable group 1
+      quit
+    remove: |
+      interface {{ port }}
+      undo port-isolate enable
+      quit
+    each: ['^interface (?P<port>\S+) > port-isolate enable(?: group 1)?$']
+    hide: [uplink]
+  mirror:
+    add: |
+      {% if old %}
+      undo mirroring-group 1
+      {% endif %}
+      mirroring-group 1 local
+      interface {{ source }}
+      mirroring-group 1 mirroring-port both
+      quit
+      interface {{ dest }}
+      mirroring-group 1 monitor-port
+      quit
+    remove: |
+      undo mirroring-group 1
+    each: ['^interface (?P<source>\S+) > mirroring-group 1 mirroring-port both$']
+    also: ['^interface (?P<dest>\S+) > mirroring-group 1 monitor-port$']
+  rate:
+    add: |
+      interface {{ port }}
+      qos lr inbound cir {{ kbps }}
+      qos lr outbound cir {{ kbps }}
+      quit
+    remove: |
+      interface {{ port }}
+      undo qos lr inbound
+      undo qos lr outbound
+      quit
+    each: ['^interface (?P<port>\S+) > qos lr outbound cir (?P<kbps>\d+)']
+    also: ['^interface <<port>> > qos lr inbound cir <<kbps>>\b']
+  priority:
+    add: |
+      interface {{ port }}
+      qos priority {{ level }}
+      quit
+    remove: |
+      interface {{ port }}
+      undo qos priority
+      quit
+    each: ['^interface (?P<port>\S+) > qos priority (?P<level>\d)$']
+  root:
+    add: |
+      stp priority {{ priority }}
+    remove: |
+      undo stp priority
+    each: ['^(?:.* > )?stp (?:instance 0 )?priority (?P<priority>\d+)']
+  edge:
+    add: |
+      stp bpdu-protection
+      interface {{ port }}
+      stp edged-port
+      quit
+    remove: |
+      interface {{ port }}
+      undo stp edged-port
+      quit
+    each: ['^interface (?P<port>\S+) > stp edged-port(?: enable)?$']
+    also: ['^(?:.* > )?stp bpdu-protection$']
+    note: 'BPDU koruması cihaz genelinde açılır ve bütün uç portları kapsar.'
+  svi:
+    add: |
+      interface Vlan-interface{{ vlan }}
+      ip address {{ address_ip }} {{ address_mask }}
+      quit
+    remove: |
+      undo interface Vlan-interface{{ vlan }}
+  route:
+    add: |
+      {% if old %}
+      undo ip route-static {{ net_ip }} {{ net_len }} {{ old.via }}
+      {% endif %}
+      ip route-static {{ net_ip }} {{ net_len }} {{ via }}
+    remove: |
+      undo ip route-static {{ net_ip }} {{ net_len }} {{ via }}
+    each: ['^(?:.* > )?ip route-static (?!0\.0\.0\.0 )(?P<net_ip>\S+) (?P<net_mask>\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      dhcp enable
+      {% if old %}
+      undo dhcp server ip-pool vlan{{ vlan }}
+      {% endif %}
+      dhcp server ip-pool vlan{{ vlan }}
+      gateway-list {{ gw }}
+      network {{ src_ip }} mask {{ src_mask }}
+      {% for a, b in spans %}
+      forbidden-ip-range {{ a }} {{ b }}
+      {% endfor %}
+      dns-list {{ dns }}
+      quit
+    remove: |
+      undo dhcp server ip-pool vlan{{ vlan }}
+    each: ['^dhcp server ip-pool vlan(?P<vlan>\d+)$']
+    also: ['^dhcp server ip-pool vlan<<vlan>> > network \S+']
+    may: ['^dhcp server ip-pool vlan<<vlan>> > dns-list (?P<dns>\S+)']
+  relay:
+    add: |
+      dhcp enable
+      interface Vlan-interface{{ vlan }}
+      dhcp select relay
+      dhcp relay server-address {{ server }}
+      quit
+    remove: |
+      interface Vlan-interface{{ vlan }}
+      undo dhcp relay server-address {{ server }}
+      quit
+    each: ['^interface Vlan-interface(?P<vlan>\d+) > dhcp relay server-address (?P<server>\S+)$']
+  block:
+    add: |
+      {% if had %}
+      interface Vlan-interface{{ vlan }}
+      undo packet-filter name SA_VLAN{{ vlan }} inbound
+      quit
+      undo acl advanced name SA_VLAN{{ vlan }}
+      {% endif %}
+      acl advanced name SA_VLAN{{ vlan }}
+      {% for r in rules %}
+      rule {{ r.no }} deny ip source {{ src_ip }} {{ src_wild }} destination {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      quit
+      interface Vlan-interface{{ vlan }}
+      packet-filter name SA_VLAN{{ vlan }} inbound
+      quit
+    remove: |
+      interface Vlan-interface{{ vlan }}
+      undo packet-filter name SA_VLAN{{ vlan }} inbound
+      quit
+      undo acl advanced name SA_VLAN{{ vlan }}
+      {% if rules %}
+      acl advanced name SA_VLAN{{ vlan }}
+      {% for r in rules %}
+      rule {{ r.no }} deny ip source {{ src_ip }} {{ src_wild }} destination {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      quit
+      interface Vlan-interface{{ vlan }}
+      packet-filter name SA_VLAN{{ vlan }} inbound
+      quit
+      {% endif %}
+    each: ['^acl advanced name SA_VLAN(?P<vlan>\d+) > rule \d+ deny ip source \S+ \S+ destination (?:(?P<net_host>\S+) 0|(?P<net_ip>\S+) (?P<net_wild>\d+\.\S+))$']
+    also: ['^interface Vlan-interface<<vlan>> > packet-filter name SA_VLAN<<vlan>> inbound$']
+  radius:
+    add: |
+      radius scheme SA{{ slot }}
+      primary authentication {{ server }}
+      primary accounting {{ server }}
+      key authentication simple {{ secret }}
+      key accounting simple {{ secret }}
+      user-name-format without-domain
+      quit
+      domain system
+      authentication lan-access radius-scheme SA{{ slot }}
+      authorization lan-access radius-scheme SA{{ slot }}
+      accounting lan-access radius-scheme SA{{ slot }}
+      quit
+    remove: |
+      domain system
+      undo authentication lan-access
+      undo authorization lan-access
+      undo accounting lan-access
+      quit
+      undo radius scheme SA{{ slot }}
+    each: ['^radius scheme SA(?P<slot>\d+) > primary authentication (?P<server>\S+)']
+  dot1x:
+    add: |
+      dot1x
+      dot1x authentication-method eap
+      interface {{ port }}
+      dot1x
+      quit
+    remove: |
+      interface {{ port }}
+      undo dot1x
+      quit
+    each: ['^interface (?P<port>\S+) > dot1x$']
+  syslog:
+    add: |
+      info-center enable
+      info-center loghost {{ server }}
+    remove: |
+      undo info-center loghost {{ server }}
+    each: ['^(?:.* > )?info-center loghost (?P<server>\d\S+)']

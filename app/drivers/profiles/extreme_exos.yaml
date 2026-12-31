@@ -1,0 +1,34 @@
+id: extreme_exos
+vendor: Extreme
+label: Extreme Networks EXOS (Summit, X serisi)
+note: Salt okunur. Okuma, yedek ve teşhis yapılır.
+verified: none
+netmiko_type: extreme_exos
+factory_login: 'Kullanıcı adı admin, şifre boştur.'
+session:
+  prompt: '^(?:\* )?(?:Slot-\d+ )?\S+\s?\.\d+\s?[#>]$'
+  more: 'Press <SPACE> to continue.*'
+detect: { command: show version, regex: 'Extreme|ExtremeXOS|EXOS' }
+facts:
+  commands: [show switch, show version]
+  hostname: '^SysName:\s*(\S+)'
+  model: '^System Type:\s*(\S+)'
+  version: 'version (\d+\.\d+\S*)'
+  serial: '^(?:Switch|Slot-1)\s*:\s*\S+\s+(\S+)'
+  mac: '^System MAC:\s*(\S+)'
+parse:
+  config: show configuration
+  status: show ports information no-refresh
+  status_row: '^(?P<port>\d+(?::\d+)?)\s+\S+\s+(?:\S+\s+)?(?P<link>active|ready|NotPresent)\b'
+  default_mode: hybrid
+errors: ['^\s*(?:Error:|%%? ?Invalid|%% ?(?:Unrecognized|Incomplete|Ambiguous))']
+diag:
+  macs:
+    command: show fdb
+    row: '^(?P<mac>(?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+\S+?\((?P<vlan>\d+)\)\s+\d+\s+.*?\s(?P<port>\d+(?::\d+)?)\s*$'
+  lldp:
+    command: show lldp neighbors
+    row: '^(?P<port>\d+(?::\d+)?)\s+(?P<chassis>\S+)\s+(?P<remote_port>\S+)\s+\d+\s+\d+\s+(?P<name>\S+)'
+  errors:
+    command: show ports rxerrors no-refresh
+    row: '^(?P<port>\d+(?::\d+)?)\s+\S+\s+(?P<crc>\d+)\s'

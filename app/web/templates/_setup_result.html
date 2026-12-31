@@ -1,0 +1,11 @@
+{% from "_macros.html" import steps %}
+{{ steps(6 if r and r.ok else 5, true) }}
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.title }}</strong><p>{{ error.detail }}</p><p>{{ error.hint }}</p><p class="actions"><a class="btn" href="/kurulum/{{ d.id }}">Yeniden başla</a></p></div>
+{% else %}
+<section class="result {{ 'ok' if r.ok else 'failed' }}" role="status">
+  <h2>{{ 'Switch kuruldu' if r.ok else 'Kurulum tamamlanmadı' }}</h2>
+  <ul class="checks">{% for s in r.steps %}<li class="{{ s.state }}"><span>{{ {'ok': 'Tamam', 'bad': 'Olmadı', 'skip': 'Bekliyor'}[s.state] }}</span><div>{{ s.text }}{% if s.detail %}<div class="sub">{{ s.detail }}</div>{% endif %}</div></li>{% endfor %}</ul>
+  {% if not r.ok %}{% if r.outcome and r.outcome.text %}<p>{{ r.outcome.text }}</p>{% endif %}<p>Ayarlar kalıcı kaydedilmedi. Switch'i kapatıp açarsanız eski hâline döner.</p>{% endif %}
+  <p class="actions"><a class="btn primary" href="/cihaz/{{ r.device_id }}">Cihaz sayfasını aç</a>{% if r.ok %}<a class="btn" href="/ilk-kurulum">Başka switch kur</a>{% else %}<a class="btn" href="/kurulum/{{ d.id }}">Yeniden dene</a>{% endif %}</p>
+</section>
+{% endif %}

@@ -1,0 +1,5 @@
+id: aruba_osswitch
+extends: hp_procurve
+label: ArubaOS-Switch (2530, 2540, 2930F...)
+netmiko_type: aruba_osswitch
+protocols: [ssh]

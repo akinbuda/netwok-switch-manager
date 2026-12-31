@@ -1,0 +1,37 @@
+id: huawei_ce
+extends: huawei
+label: Huawei CloudEngine (VRP8)
+note: İki aşamalı yapılandırma kullanır; değişiklikler "commit" ile etkinleşir.
+netmiko_type: huawei_vrpv8
+session:
+  prompt: '^(?:<[^<>\s]+>|\[[~*]?[^\[\]\s]+\])$'
+  abort: [clear configuration candidate]
+facts:
+  model: '^HUAWEI\s+(\S+).*uptime'
+  version: 'Version\s+[\d.]+\s+\((?:\S+\s+)?(V\d+R\w+)\)'
+parse: { default_mode: access }
+options:
+  vlan_label: { default: name }
+  lacp_mode: { default: lacp-static }
+  commit_mode:
+    label: Yapılandırma kipi
+    help: '"system-view immediately" kullanan ortamlarda commit gerekmez.'
+    default: two_stage
+    choices:
+      two_stage: { label: İki aşamalı (commit gönder) }
+      immediate: { label: Anında (commit yok) }
+commands: { port_security: null, dhcp_guard: null }
+commit: "{{ 'commit' if opt.commit_mode == 'two_stage' else '' }}"
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - { id: stp, off_line: '^(?:undo stp enable|stp disable)', default: "on", enable: stp enable, disable: stp disable }
+  - { id: lldp, on_line: '^lldp enable', enable: lldp enable, disable: undo lldp enable }
+# VRP8 komutları farklıdır, denenmedi.
+guard: null
+cable: null
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  mirror: null
+  rate: null
+  priority: null
+  block: null

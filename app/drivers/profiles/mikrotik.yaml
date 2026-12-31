@@ -1,0 +1,38 @@
+id: mikrotik
+vendor: MikroTik
+label: MikroTik RouterOS (CRS, CSS hariç)
+note: Salt okunur. RouterOS her komutu anında kalıcı yazar, bu yüzden "önce doğrula, sonra kaydet" kuralı uygulanamaz.
+verified: none
+netmiko_type: mikrotik_routeros
+protocols: [ssh]
+factory_login: 'Kullanıcı adı admin, şifre boştur veya etikette yazar.'
+session:
+  prompt: '^\[[^\]\s]+@[^\]]+\]\s*(?:/[^>]*)?>$'
+  logout: quit
+  more: '-- \[Q quit.*'
+detect: { command: /system resource print, regex: 'platform:\s*MikroTik|RouterOS|board-name' }
+facts:
+  commands: [/system identity print, /system resource print, /system routerboard print]
+  hostname: '^\s*name:\s*(\S+)'
+  model: '^\s*board-name:\s*(.+)$'
+  version: '^\s*version:\s*(\S+)'
+  serial: '^\s*serial-number:\s*(\S+)'
+parse:
+  config: /export
+  status: /interface print terse without-paging
+  status_row: '^\d+\s+[DX]*(?P<link>R?)S?\s.*?\bname=(?P<port>.+?) (?:default-name|type|mtu)='
+  default_mode: hybrid
+errors: ['^\s*(?:bad command name|syntax error|expected|no such item|failure:)']
+diag:
+  macs:
+    command: /interface bridge host print terse without-paging
+    row: '^\s*\d+\s.*?mac-address=(?P<mac>\S+)(?:.*?\svid=(?P<vlan>\d+))?.*?\s(?:on-)?interface=(?P<port>.+?)(?: bridge=| vid=|$)'
+  lldp:
+    command: /ip neighbor print detail without-paging
+    split: '^\s*\d+\s+interface=(?P<port>[^\s,]+)'
+    fields:
+      ip: '\saddress=(\d\S+)'
+      chassis: 'mac-address=(\S+)'
+      name: 'identity="([^"]*)"'
+      model: '(?:board|platform)="([^"]+)"'
+      remote_port: 'interface-name="([^"]*)"'

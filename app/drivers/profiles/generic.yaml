@@ -1,0 +1,24 @@
+id: generic
+vendor: Diğer
+label: Diğer marka (genel, salt okunur)
+note: Listede olmayan cihazdan yapılandırma yedeği alır. Port ve MAC bilgisi için cihaza SNMP topluluk adı girin.
+verified: none
+netmiko_type: generic
+session:
+  prompt: '^\S.{0,60}[#>\]$]$'
+  enable: false
+  more: '-{1,3}\s*\(?more\)?.*|Press any key.*'
+facts: { commands: [] }
+parse:
+  config: "{{ {'running': 'show running-config', 'config': 'show configuration', 'current': 'display current-configuration', 'export': '/export'}[opt.config_cmd] }}"
+  default_mode: hybrid
+options:
+  config_cmd:
+    label: Yapılandırmayı gösterme komutu
+    default: running
+    choices:
+      running: { label: show running-config }
+      config: { label: show configuration }
+      current: { label: display current-configuration }
+      export: { label: /export }
+errors: ['^\s*(?:%|\^|Error|Invalid|Unknown|Incomplete|Unrecognized|bad command)']

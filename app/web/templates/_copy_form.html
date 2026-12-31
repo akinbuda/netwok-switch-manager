@@ -1,0 +1,9 @@
+{% set free = st.ports.values()|rejectattr('special')|list %}
+<form class="form manage" hx-post="/cihaz/{{ d.id }}/kopyala" hx-target="#changes" autocomplete="off">
+  <h2>Port ayarlarını kopyala</h2>
+  <label>Hangi porttan<select name="kaynak" required>{% for x in free %}<option value="{{ x.name }}" {% if x.name == source %}selected{% endif %}>{{ x.name }}{% if x.description %} ({{ x.description }}){% endif %}: {{ 'trunk ' ~ x.tagged|join(', ') if x.tagged else 'VLAN ' ~ (x.pvid or 1) }}</option>{% endfor %}</select></label>
+  <fieldset class="flat"><legend>Hangi portlara</legend><div class="members">{% for x in free %}<label class="mem pickable" {% if x.description %}title="{{ x.description }}"{% endif %}><input type="checkbox" name="sec" value="{{ x.name }}"> {{ x.name }}</label>{% endfor %}</div></fieldset>
+  <fieldset class="flat"><legend>Neler kopyalansın</legend>{% for k, t in kinds.items() if k not in ('poe', 'speed', 'secure', 'text', 'enabled') or {'poe': 'port_poe', 'speed': 'port_speed', 'secure': 'port_security', 'text': 'port_description', 'enabled': 'port_admin'}[k] in p.commands %}{% if k != 'poe' or st.poe %}<label class="check"><input type="checkbox" name="ne" value="{{ k }}" {% if k not in ('text', 'enabled') %}checked{% endif %}> {{ t }}</label>{% endif %}{% endfor %}</fieldset>
+  <div class="actions"><button class="btn primary">Listeye ekle</button><button type="button" class="btn" data-close="port-form">Vazgeç</button></div>
+  <p class="quiet">Yalnızca farklı olan ayarlar listeye eklenir. Komutları görüp onayladıktan sonra uygulanır.</p>
+</form>

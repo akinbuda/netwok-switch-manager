@@ -1,0 +1,23 @@
+id: dlink_dxs1210
+extends: dlink_ios
+label: D-Link DXS-1210 (10G Smart)
+note: 'Smart Managed ama Telnet veya SSH ile komut alır. Telnet kapalıysa web arayüzünden açın.'
+parse:
+  port_format: 'ethernet {}'
+  port_alias: { 'ethernet ': eth }
+  status_row: '^(?P<port>eth(?:ernet )?\d+/\d+/\d+)\s+(?P<link>connected|not-connected|disabled|err-disabled)\b'
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  edge:
+    add: |
+      interface {{ port }}
+      spanning-tree portfast edge
+      exit
+    remove: |
+      interface {{ port }}
+      no spanning-tree portfast
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > spanning-tree portfast edge$']
+    also: []
+    note: 'Bu ailede BPDU koruması yoktur, yalnızca hızlı açılma uygulanır.'
+  dhcp: null

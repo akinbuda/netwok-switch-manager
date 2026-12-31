@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}IP ve cihaz listesi · Switch Aracı{% endblock %}
+{% block main %}
+<div class="head"><h1>IP ve cihaz listesi</h1>{% if count %}<div class="actions"><button class="btn primary" hx-post="/cihaz-listesi" hx-target="#inventory" hx-disabled-elt="this">Listeyi hazırla</button></div>{% endif %}</div>
+<p class="lead">Ağdaki her cihazın IP ve MAC adresini, üreticisini ve hangi switch'in hangi portuna takılı olduğunu çıkarır. Yalnızca okur, ayar değiştirmez.</p>
+{% if count %}<div id="inventory">{% include "_inventory.html" %}</div>
+{% else %}<div class="empty"><h2>Kayıtlı switch yok</h2><p>Liste, eklediğiniz switch'lerin tablolarından hazırlanır. Önce bir switch ekleyin.</p></div>{% endif %}
+{% endblock %}

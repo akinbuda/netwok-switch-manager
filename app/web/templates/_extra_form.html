@@ -1,0 +1,18 @@
+{% from "_macros.html" import tip %}
+{% set vlans = st.vlans.values()|sort(attribute='id') %}
+<form class="form manage" hx-post="/cihaz/{{ d.id }}/ek" hx-target="#changes" autocomplete="off">
+  <h2>{{ about.title }}</h2><input type="hidden" name="ne" value="{{ about.id }}">
+  {% if by_tag %}<p class="quiet">Bu modelde ayrı bir telefon VLAN komutu yok. VLAN, porta etiketli olarak eklenir. Telefonda VLAN numarasını elle yazmanız gerekebilir.</p>{% elif about.warn %}<p class="caution">{{ about.warn }}</p>{% endif %}
+  {% if note %}<p class="quiet">{{ note }}</p>{% endif %}
+  {% for f in about.fields if f.key not in hide %}{% if f.many %}
+  <fieldset class="flat"><legend>{{ f.label }}</legend><div class="members">{% for x in st.ports.values() %}<label class="mem pickable" {% if x.description %}title="{{ x.description }}"{% endif %}><input type="checkbox" name="sec" value="{{ x.name }}" {% if x.special %}disabled{% endif %}> {{ x.name }}</label>{% endfor %}</div></fieldset>
+  {% else %}<label>{{ f.label }}{% if f.help %} {{ tip(f.help) }}{% endif %}
+    {% if f.type == 'port' %}<select name="a_{{ f.key }}" required><option value="">Port seçin</option>{% for x in st.ports.values() %}<option value="{{ x.name }}">{{ x.name }}{% if x.description %} ({{ x.description }}){% elif x.tagged %} (trunk){% endif %}</option>{% endfor %}</select>
+    {% elif f.type == 'vlan' %}<select name="a_{{ f.key }}" required><option value="">VLAN seçin</option>{% for v in vlans %}<option value="{{ v.id }}">{{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}{% if st.svis.get(v.id) %}, {{ st.svis[v.id][0] }}{% endif %}</option>{% endfor %}</select>
+    {% elif f.type == 'choice' %}<select name="a_{{ f.key }}">{% for k, t in f.choices %}<option value="{{ k }}" {% if k == f.default %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    {% elif f.type == 'int' %}<input name="a_{{ f.key }}" type="number" min="{{ f.lo }}" max="{{ f.hi }}" value="{{ f.default }}" required>
+    {% elif f.type == 'secret' %}<input name="secret" type="password" minlength="8" maxlength="31" autocomplete="new-password" required>
+    {% else %}<input name="a_{{ f.key }}" class="mono" value="{{ f.default }}" placeholder="{{ {'iface': '192.168.20.1/24', 'net': '10.20.0.0/16', 'ip': '192.168.1.10'}[f.type] }}" required>{% endif %}</label>{% endif %}{% endfor %}
+  <div class="actions"><button class="btn primary">Listeye ekle</button><button type="button" class="btn" data-close="extra-form">Vazgeç</button></div>
+  <p class="quiet">Hemen gönderilmez. Komutları görüp onayladıktan sonra uygulanır.</p>
+</form>

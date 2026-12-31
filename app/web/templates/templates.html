@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Komut şablonları · Switch Aracı{% endblock %}
+{% set v = v or {} %}
+{% block main %}
+<a class="back" href="/toplu">Toplu işlem</a>
+<h1>Komut şablonları</h1>
+<table class="list compact fit"><thead><tr><th>Şablon</th><th>Markalar</th><th><span class="vh">İşlem</span></th></tr></thead><tbody>{% for t in items %}<tr><td>{{ t.name }}</td><td>{% for p in t.profiles %}{{ registry.profiles[p].label if p in registry.profiles else p }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td class="right"><form method="post" action="/sablonlar/{{ t.id }}/sil" data-confirm="{{ t.name }} şablonu silinsin mi?"><a href="/sablonlar?duzenle={{ t.id }}#form">Düzenle</a> <button class="link">Sil</button></form></td></tr>{% else %}<tr><td colspan="3">Şablon yok.</td></tr>{% endfor %}</tbody></table>
+<h2 id="form">{{ 'Şablonu düzenle' if v.id else 'Yeni şablon' }}</h2>
+{% if errors %}<div class="notice bad" role="alert"><strong>Kaydedilemedi</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" class="form" autocomplete="off"><input type="hidden" name="id" value="{{ v.id or '' }}">
+  <label>Ad<input name="name" maxlength="50" required value="{{ v.name or '' }}"></label>
+  <label>Komutlar {{ tip('Yapılandırma modunda, her satır bir komut olarak gönderilir. # ile başlayan satırlar gönderilmez.') }}<textarea name="body" class="mono" rows="10" required spellcheck="false">{{ v.body or '' }}</textarea>
+  <small>Sorulacak değerleri <code>{{ '{{ konum }}' }}</code> biçiminde yazın. Her cihazda kendiliğinden dolanlar: {% for k, x in builtin.items() %}<code>{{ k }}</code> ({{ x }}){% if not loop.last %}, {% endif %}{% endfor %}. Kaydetme, yeniden başlatma, silme ve IP değiştirme komutları kabul edilmez.</small></label>
+  <fieldset class="pick"><legend>Hangi markalar için</legend><div>{% for p in profiles %}<label class="check"><input type="checkbox" name="profiles" value="{{ p.id }}" {% if p.id in (v.profiles or []) %}checked{% endif %}> {{ p.label }}</label>{% endfor %}</div></fieldset>
+  <div class="actions"><button class="btn primary">Kaydet</button>{% if v.id %}<a class="btn" href="/sablonlar">Vazgeç</a>{% endif %}</div>
+</form>
+{% endblock %}

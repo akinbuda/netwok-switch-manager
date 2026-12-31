@@ -1,0 +1,42 @@
+{% from "_macros.html" import tip %}
+{% macro why(e) %}{% if e %}<div class="blocked"><span class="badge auth">{{ {'npcap': 'Npcap eksik', 'admin': 'Yönetici yetkisi yok'}.get(e.code, 'Kullanılamıyor') }}</span> <span>{{ e.hint }}</span></div>{% endif %}{% endmacro %}
+{% macro link(ip, services, profile) %}{% set ns = namespace(done=false) %}{% for name, kind in [('SSH', 'ssh'), ('Telnet', 'telnet')] if name in services and not ns.done %}{% set ns.done = true %}<a class="btn primary" href="/ilk-kurulum/baglan?ip={{ ip|urlencode }}&amp;port={{ services[name] }}&amp;tur={{ kind }}&amp;profil={{ profile|urlencode }}">Bağlan ve kur</a>{% endfor %}{% if not ns.done %}<a class="btn" href="/ilk-kurulum/baglan?ip={{ ip|urlencode }}&amp;profil={{ profile|urlencode }}">Bağlanmayı dene</a>{% endif %}{% endmacro %}
+{% macro brand(pid, fallback) %}{{ registry.profiles[pid].vendor if pid in registry.profiles else fallback or 'Bilinmiyor' }}{% endmacro %}
+{% set active = view.busy or view.dhcp == 'on' %}
+<div {% if active %}hx-get="/ilk-kurulum/durum" hx-trigger="load delay:1500ms" hx-target="#disc"{% endif %}>
+{% if view.error %}<div class="notice bad" role="alert"><strong>{{ view.error.title }}</strong>{% if view.error.detail != view.error.title %}<p>{{ view.error.detail }}</p>{% endif %}{% if view.error.hint %}<p>{{ view.error.hint }}</p>{% endif %}</div>{% endif %}
+{% if blocked.scan and blocked.scan.code == 'admin' or blocked.dhcp and blocked.dhcp.code == 'admin' %}
+<div id="admin"><button class="btn" hx-post="/yonetici" hx-target="#admin" hx-confirm="Program kapanıp yönetici olarak yeniden açılacak. Windows onay isteyecek. Devam edilsin mi?">Yönetici olarak yeniden başlat</button></div>
+{% endif %}
+<ol class="tools">
+  <li>
+    <div class="tool"><div><h3>Fabrika adreslerini tara</h3><p>Switch'in bilinen fabrika IP adreslerinden birinde olup olmadığına bakar. Bir dakika kadar sürer.</p>{{ why(blocked.scan) }}</div>
+    <button class="btn" hx-post="/ilk-kurulum/tara" hx-target="#disc" hx-include="#adapter" hx-disabled-elt="this" {% if blocked.scan or view.busy or not (adapters is not defined or adapters) %}disabled{% endif %} {% if not simulation %}hx-confirm="Tarama için seçili karta geçici IP adresleri eklenecek. Mevcut ayarlarınız silinmez. Yanıt çıkmayan ağların adresi hemen, bulunanınki siz temizleyince ya da program kapanınca kaldırılır. Devam edilsin mi?"{% endif %}>Tara</button></div>
+    {% if view.busy == 'scan' %}<p class="live" role="status">Taranıyor: {{ view.note }}</p>{% endif %}
+    {% for t in view.skipped %}<p class="caution">{{ t }}</p>{% endfor %}
+    {% if view.found %}<table class="list"><thead><tr><th>Adres</th><th>Marka</th><th>Açık servis</th><th></th></tr></thead><tbody>
+      {% for f in view.found %}<tr><td class="mono">{{ f.ip }}</td><td>{{ brand(f.profile_id, f.vendor) }}{% if not f.profile_id and f.vendors %}<span class="sub">Bu adresi kullananlar: {{ f.vendors }}</span>{% endif %}</td><td>{{ f.services|join(', ') }}</td><td class="right">{{ link(f.ip, f.services, f.profile_id) }}</td></tr>{% endfor %}</tbody></table>
+    {% elif 'scan' in view.done and view.busy != 'scan' %}<p class="none">Fabrika adreslerinden yanıt gelmedi. Switch'in IP'si değiştirilmiş veya hiç yok. Aşağıdaki adımları deneyin.</p>{% endif %}
+  </li>
+  <li>
+    <div class="tool"><div><h3>Hattı dinle</h3><p>Switch'in kendini duyurmasını bekler (LLDP, CDP, MNDP, ARP). Hiçbir ayar değişmez, en çok 65 saniye sürer.</p>{{ why(blocked.listen) }}</div>
+    {% if view.busy == 'listen' %}<button class="btn" hx-post="/ilk-kurulum/dinlemeyi-durdur" hx-target="#disc">Durdur</button>{% else %}<button class="btn" hx-post="/ilk-kurulum/dinle" hx-target="#disc" hx-include="#adapter" hx-disabled-elt="this" {% if blocked.listen or view.busy or not (adapters is not defined or adapters) %}disabled{% endif %}>Dinle</button>{% endif %}</div>
+    {% if view.busy == 'listen' %}<p class="live" role="status">Dinleniyor, {{ view.left }} saniye kaldı</p>{% endif %}
+    {% if view.neighbors %}<table class="list"><thead><tr><th>MAC adresi</th><th>Üretici</th><th>Bilgi</th><th>IP adresi</th><th></th></tr></thead><tbody>
+      {% for n in view.neighbors %}<tr><td class="mono">{{ n.mac }}</td><td>{{ n.vendor or 'Bilinmiyor' }}</td><td>{{ n.name or n.model or '' }}{% if n.name and n.model %}<span class="sub">{{ n.model }}</span>{% endif %}<span class="sub">{{ n.protocols|join(', ') }}</span></td>
+      <td>{% if n.ips %}<span class="mono">{{ n.ips|join(', ') }}</span>{% else %}<span class="badge auth">IP bekliyor</span>{% if n.wants_dhcp %}<span class="sub">DHCP'den adres istiyor, 3. adımı kullanın</span>{% endif %}{% endif %}</td>
+      <td class="right">{% if n.ips %}<button class="btn primary" hx-post="/ilk-kurulum/ulas" hx-target="#disc" hx-include="#adapter" hx-vals='{{ {"ip": n.ips[0], "profil": n.profile_id}|tojson }}' hx-disabled-elt="this" {% if not simulation %}hx-confirm="Bilgisayarınız bu ağda değilse seçili karta geçici bir IP adresi eklenecek. Devam edilsin mi?"{% endif %}><span class="idle">Bağlan ve kur</span><span class="busy">Deneniyor…</span></button>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% elif 'listen' in view.done and view.busy != 'listen' %}<p class="none">Switch kendini duyurmadı. Duyuru özelliği kapalı olabilir.</p>{% endif %}
+  </li>
+  <li>
+    <div class="tool"><div><h3>DHCP ile IP ver</h3><p>Yalnızca seçili kartta, 15 dakikalık küçük bir DHCP sunucusu açar. DHCP isteyen switch adres alınca burada görünür.</p>{{ why(blocked.dhcp) }}</div>
+    {% if view.dhcp == 'on' %}<button class="btn" hx-post="/ilk-kurulum/dhcp-durdur" hx-target="#disc">Durdur</button>{% else %}<button class="btn" hx-post="/ilk-kurulum/dhcp" hx-target="#disc" hx-include="#adapter" hx-disabled-elt="this" {% if blocked.dhcp or view.busy or not (adapters is not defined or adapters) %}disabled{% endif %} hx-confirm="Bu kart yalnızca kuracağınız switch'e mi bağlı? Çalışan bir ağa bağlıysa DHCP o ağdaki cihazları etkileyebilir. Kartınıza geçici bir IP adresi ve güvenlik duvarı izni eklenecek, iş bitince kaldırılacak.">Başlat</button>{% endif %}</div>
+    {% if view.dhcp == 'on' %}<p class="live" role="status">DHCP açık, {{ view.dhcp_left // 60 }} dk {{ view.dhcp_left % 60 }} sn sonra kendiliğinden kapanır.{% if not view.leases %} Switch'in adres istemesi bekleniyor. Gelmezse switch'i kapatıp açın.{% endif %}</p>
+    {% elif view.dhcp_note %}<p class="none">DHCP kapalı. {{ view.dhcp_note }}</p>{% endif %}
+    {% if view.leases %}<table class="list"><thead><tr><th>Verilen adres</th><th>Marka</th><th>MAC adresi</th><th></th></tr></thead><tbody>
+      {% for n in view.leases %}<tr><td class="mono">{{ n.ips[0] }}</td><td>{{ brand(n.profile_id, n.vendor) }}{% if n.name or n.model %}<span class="sub">{{ n.name or n.model }}</span>{% endif %}</td><td class="mono">{{ n.mac }}</td><td class="right">{{ link(n.ips[0], n.services, n.profile_id) }}</td></tr>{% endfor %}</tbody></table>
+      <p class="quiet">Verilen adres geçicidir. "Bağlan ve kur" ile kalıcı bir adres atayın.</p>{% endif %}
+  </li>
+</ol>
+{% if leftovers %}<div class="notice warn"><strong>Bilgisayarda geçici ağ ayarı var</strong><p>{{ leftovers|join(', ') }}</p><p>Kurulum bitince kaldırın. Program kapanırken de kaldırılır.</p><p class="actions"><button class="btn" hx-post="/ilk-kurulum/temizle" hx-target="#disc" hx-disabled-elt="this">Geçici ayarları kaldır</button></p></div>{% endif %}
+</div>

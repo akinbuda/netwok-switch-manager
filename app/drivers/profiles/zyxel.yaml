@@ -1,0 +1,26 @@
+id: zyxel
+vendor: Zyxel
+label: Zyxel GS / XGS (CLI'li modeller)
+note: Salt okunur. GS1200 ve GS1900 gibi yalnızca web ile yönetilen modellerde CLI sınırlıdır.
+verified: none
+netmiko_type: generic
+factory_login: 'Kullanıcı adı admin, şifre 1234.'
+session:
+  prompt: '^\S+[#>]$'
+  enable: true
+  more: '-- more --.*'
+facts:
+  commands: [show system-information]
+  hostname: '^\s*System Name\s*:\s*(\S+)'
+  model: '^\s*(?:Product Model|System Name and Model)\s*:\s*(\S+)'
+  version: '^\s*ZyNOS F/W Version\s*:\s*(\S+)'
+  serial: '^\s*Serial Number\s*:\s*(\S+)'
+  mac: '^\s*Ethernet Address\s*:\s*(\S+)'
+parse:
+  config: show running-config
+  default_mode: hybrid
+errors: ['^\s*(?:Error|%|Invalid|Unknown command|Ambiguous)']
+diag:
+  macs:
+    command: show mac address-table all
+    row: '^\s*(?P<port>\d+)\s+(?P<vlan>\d+)\s+(?P<mac>(?:[0-9a-f]{2}:){5}[0-9a-f]{2})'

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import difftable %}
+{% block title %}Yedek · {{ d.name }} · Switch Aracı{% endblock %}
+{% block main %}
+<a class="back" href="/cihaz/{{ d.id }}">{{ d.name }}</a>
+<div class="head"><div><h1>Yedek: {{ b.taken.strftime('%d.%m.%Y %H:%M') }}</h1><p class="meta">{{ b.reason }}, {{ b.hostname }}</p></div>
+<a class="btn" href="/cihaz/{{ d.id }}/yedek/{{ b.name }}/indir" download>Dosyayı indir</a></div>
+{% if can_restore %}<h2>Geri yükle</h2>
+<p>Yedekle şu anki ayar karşılaştırılır ve yalnızca fark gönderilir. Önce ne yapılacağı gösterilir.</p>
+<form hx-post="/cihaz/{{ d.id }}/yedek/{{ b.name }}/geri/onizle" hx-target="#restore-plan" hx-disabled-elt="find .primary">
+  <label class="check"><input type="checkbox" name="digerleri" value="1" checked> Port ve VLAN dışındaki ayar satırlarını da geri yükle</label>
+  <div class="actions"><button class="btn primary"><span class="idle">Geri yüklemeyi önizle</span><span class="busy">Karşılaştırılıyor…</span></button></div></form>
+<div id="restore-plan" class="after"></div>{% endif %}
+{% if others %}<h2>Başka bir yedekle karşılaştır</h2>
+<form class="inline" method="get" action="/cihaz/{{ d.id }}/yedek/{{ b.name }}"><label>Yedek<select name="kiyas">{% for x in others %}<option value="{{ x.name }}" {% if x in pair %}selected{% endif %}>{{ x.taken.strftime('%d.%m.%Y %H:%M') }}, {{ x.reason }}</option>{% endfor %}</select></label><button class="btn">Karşılaştır</button></form>
+{% if pair|length == 2 %}<p id="kiyas"><strong>{{ pair[0].taken.strftime('%d.%m.%Y %H:%M') }}</strong> yedeğinden <strong>{{ pair[1].taken.strftime('%d.%m.%Y %H:%M') }}</strong> yedeğine değişenler:</p>{% if between %}{{ difftable(between) }}{% else %}<p>Fark yok.</p>{% endif %}{% endif %}{% endif %}
+<h2>Bu yedekten son okunan duruma fark</h2>
+{% if not current %}<p>Karşılaştırmak için cihaz sayfasında Bağlan düğmesine basın.</p>
+{% elif diff %}{{ difftable(diff) }}{% else %}<p>Fark yok.</p>{% endif %}
+<h2>Yedeğin içeriği</h2>
+<p class="quiet">Şifre ve parola özetleri burada gizlenir, indirilen dosyada bulunur.</p>
+<pre class="cli">{{ text }}</pre>
+{% endblock %}

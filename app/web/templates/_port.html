@@ -1,0 +1,34 @@
+{% set names = {'delivering': 'Güç veriyor', 'searching': 'Açık, PoE isteyen cihaz yok', 'off': 'Kapalı', 'fault': 'Sorun var', 'unknown': 'Durumu bilinmiyor'} %}
+<section class="port-card" data-card="{{ port.name }}" {% if loading %}hx-post="/cihaz/{{ d.id }}/port" hx-vals='{{ {"ad": port.name}|tojson }}' hx-trigger="load" hx-target="#port-info" hx-sync="#port-info:replace"{% endif %}>
+  <header><h2>Port {{ port.name }}</h2>{% if port.description %}<span>{{ port.description }}</span>{% endif %}
+    <span class="badge {{ 'connected' if port.link and port.enabled else 'unknown' }}">{{ 'Kapatılmış' if not port.enabled else 'Bağlı' if port.link else 'Kablo yok veya karşı taraf kapalı' if port.link is false else 'Bilinmiyor' }}</span>
+    <button type="button" class="link" id="port-close">Kartı gizle</button></header>
+  {% for f in loops %}<p class="caution"><strong>{{ f.signal }}:</strong> {{ f.text }}</p>{% endfor %}
+  {% if error %}<div class="notice bad" role="alert"><strong>{{ error.title }}</strong><p>{{ error.hint or error.detail }}</p></div>{% endif %}
+  <dl class="port-facts">
+    <div><dt>PoE</dt><dd>{% if poe %}<span class="poe {{ poe.status }}">{{ names[poe.status] }}</span>{% if poe.watts is not none and poe.status == 'delivering' %} <b>{{ '%.1f'|format(poe.watts)|replace('.', ',') }} W</b>{% endif %}
+      <small>{% if poe.limit %}Ayrılan en çok {{ '%.1f'|format(poe.limit)|replace('.', ',')|replace(',0', '') }} W. {% endif %}{% if poe.status == 'delivering' and poe.cls.isdigit() %}Sınıf {{ poe.cls }}. {% endif %}{% if poe.priority %}Öncelik {{ {'low': 'düşük', 'high': 'yüksek', 'critical': 'kritik'}.get(poe.priority, poe.priority) }}. {% endif %}{% if poe.status in ('fault', 'unknown') and poe.raw %}Cihaz: {{ poe.raw }}{% endif %}</small>
+      {% elif st.poe %}Bu portta PoE yok{% elif loading %}Okunuyor…{% else %}Bu switch'ten PoE bilgisi okunamadı. Model PoE desteklemiyor olabilir.{% endif %}</dd></div>
+    <div><dt>Hız</dt><dd>{{ port.speed or ('Okunamadı' if port.link else 'Bağlantı yok') }}</dd></div>
+    <div><dt>VLAN</dt><dd>{{ {'access': 'Access', 'trunk': 'Trunk', 'hybrid': 'Varsayılan'}[port.mode.value] }}{% if port.pvid %}, etiketsiz {{ port.pvid }}{% if port.pvid in st.vlans and st.vlans[port.pvid].name %} ({{ st.vlans[port.pvid].name }}){% endif %}{% endif %}{% if port.tagged %}<small>Etiketli: {{ port.tagged|join(', ') }}</small>{% endif %}</dd></div>
+    {% if port.combo %}<div><dt>Giriş</dt><dd>{{ {'S': 'SFP yuvası kullanılıyor', 'T': 'RJ45 kullanılıyor'}.get(port.media, 'RJ45 ve SFP ortak') }}</dd></div>{% endif %}
+    {% if port.special %}<div><dt>Özel ayar</dt><dd class="mono">{{ port.special }}</dd></div>{% endif %}
+    {% if port.secure is not none %}<div><dt>Port güvenliği</dt><dd>En çok {{ port.secure }} cihaz<small>Başka cihaz takılırsa engellenir.</small></dd></div>{% endif %}
+    <div><dt>Bildirim</dt><dd>{{ 'Kopunca haber verilir' if watched else 'İzlenmiyor' }}{% if watched and not settings['notify'] %}<small>Bildirimler kapalı, <a href="/ayarlar">Ayarlar</a> sayfasından açılır.</small>{% endif %}</dd></div>
+    <div><dt>Takılı cihaz</dt><dd>{% for n in near %}{% if n.ip in hosts %}<a href="/cihaz/{{ hosts[n.ip].id }}">{{ n.name }}</a>{% else %}{{ 'Bilgisayar veya uç cihaz' if n.endpoint else n.name }}{% endif %}<small>{{ 'Karşı port ' ~ n.remote_port if n.remote_port }} {{ n.model }} {{ n.ip }}</small>{% endfor %}
+      {% for m, v in macs %}<span class="mac"><span class="mono">{{ m.mac }}</span>{% if v %} {{ v }}{% endif %}{% if m.vlan %} <em>VLAN {{ m.vlan }}</em>{% endif %}</span>{% endfor %}
+      {% if mac_count > macs|length %}<small>ve {{ mac_count - macs|length }} adres daha</small>{% endif %}
+      {% if not near and not macs %}{{ 'Okunuyor…' if loading else 'Görünen cihaz yok' }}{% endif %}</dd></div>
+    <div><dt>Hatalar</dt><dd>{% if errs and errs.total %}<span class="poe fault">{{ errs.total }} hata</span><small>{% for k, v in (('CRC', errs.crc), ('Gelen', errs.rx), ('Giden', errs.tx), ('Atılan', errs.drops)) if v %}{{ k }} {{ v }}. {% endfor %}Kabloyu ve konnektörü kontrol edin.</small>{% elif errs %}Hata yok{% else %}{{ 'Okunuyor…' if loading else 'Okunamadı' }}{% endif %}</dd></div>
+  </dl>
+  <div class="actions" hx-sync="this:queue all">
+    <button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/port" hx-vals='{{ {"ad": port.name, "yenile": "1"}|tojson }}' hx-target="#port-info" hx-disabled-elt="this"><span class="idle">{{ 'Okunuyor…' if loading else 'Yenile' }}</span><span class="busy">Okunuyor…</span></button>
+    {% if not d.serial %}<button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/izle" hx-vals='{{ {"ad": port.name}|tojson }}' hx-target="#port-info">{{ 'İzlemeyi bırak' if watched else 'Bu portu izle' }}</button>{% endif %}
+    {% if p.cable and not d.pending %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/port-isi" hx-vals='{{ {"tur": "cable", "ad": port.name}|tojson }}' hx-target="#port-job">Kablo testi</button>{% endif %}
+    {% if not p.read_only and not d.pending %}
+    {% if poe and poe.status != 'off' and 'port_poe' in p.commands %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/port-isi" hx-vals='{{ {"tur": "poe", "ad": port.name}|tojson }}' hx-target="#port-job">Takılı cihazı yeniden başlat</button>{% endif %}
+    {% if 'port_access' in p.commands %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/port-ayar" hx-vals='{{ {"sec": port.name}|tojson }}' hx-target="#port-form">Portu düzenle</button> <button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/kopyala" hx-vals='{{ {"sec": port.name}|tojson }}' hx-target="#port-form">Ayarını kopyala</button>{% endif %}
+    {% if poe and 'port_poe' in p.commands %}<button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/degisiklik" hx-target="#changes" hx-vals='{{ {"kind": "port_poe", "port": port.name, "enabled": "true" if poe.status == "off" else "false"}|tojson }}'>PoE'yi {{ 'açmayı' if poe.status == 'off' else 'kapatmayı' }} hazırla</button>{% endif %}
+    {% if 'port_admin' in p.commands %}<button type="button" class="btn {{ 'bad' if port.enabled }}" hx-post="/cihaz/{{ d.id }}/degisiklik" hx-target="#changes" hx-vals='{{ {"kind": "port_admin", "port": port.name, "enabled": "false" if port.enabled else "true"}|tojson }}'>Portu {{ 'kapatmayı' if port.enabled else 'açmayı' }} hazırla</button>{% endif %}{% endif %}
+  </div>
+</section>

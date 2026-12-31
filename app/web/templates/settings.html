@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Ayarlar · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Ayarlar</h1>
+{% if saved %}<div class="notice ok" role="status">Kaydedildi.</div>{% endif %}
+<section class="block"><h2>İzleme ve Windows bildirimleri</h2>
+<form class="form" method="post" action="/ayarlar">
+  <label class="check"><input type="checkbox" name="notify" id="notify" value="1" {% if settings['notify'] %}checked{% endif %}> <strong>Switch'leri izle ve Windows bildirimi göster</strong><small>Açıkken program switch'lere belirli aralıklarla kendisi bağlanır, yalnızca okur. Program kapanınca izleme durur.</small></label>
+  <div class="group" data-notify>
+    <fieldset class="flat"><legend>Neler bildirilsin</legend>
+    {% for k, t, h in (('notify_down', "Switch'e ulaşılamıyor", 'Yanıt vermeyince ve geri gelince.'), ('notify_port', 'İzlenen port düştü', 'Trunk portlar kendiliğinden izlenir. Başka portu, port kartındaki "Bu portu izle" düğmesiyle ekleyin.'), ('notify_loop', 'Loop görüldü', '10 dakikada bir bakılır.'), ('notify_config', 'Switch ayarı değişmiş veya yedek alınamadı', 'Otomatik yedek açıkken.')) %}
+    <label class="check"><input type="checkbox" name="{{ k }}" value="1" {% if settings[k] %}checked{% endif %}> {{ t }}<small>{{ h }}</small></label>{% endfor %}</fieldset>
+    <label>Ne sıklıkta bakılsın<select name="every">{% for n in (1, 2, 5, 10) %}<option value="{{ n }}" {% if settings['every'] == n %}selected{% endif %}>{{ n }} dakikada bir</option>{% endfor %}</select></label>
+  </div>
+  <button class="btn primary">Kaydet</button>
+</form>
+<div class="after"><button type="button" class="btn" hx-post="/ayarlar/deneme" hx-target="#toast-try" hx-disabled-elt="this">Deneme bildirimi gönder</button><div id="toast-try" aria-live="polite"></div></div></section>
+<p class="quiet">Otomatik yedeğin zamanı <a href="/oto-yedek">Otomatik yedek</a> sayfasından ayarlanır.</p>
+{% endblock %}

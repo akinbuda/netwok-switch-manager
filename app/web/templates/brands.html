@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Markalar · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Markalar</h1>
+{% for w in warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
+<div class="scroll"><table class="list">
+<thead><tr><th>Profil</th><th>Marka</th><th>Destek</th><th>Bağlantı</th><th>Ayarlanabilir komut farkları</th><th>Doğrulama {{ tip('Simülatör testi gerçek cihaz testinin yerini tutmaz. İlk denemenizi kritik olmayan bir cihazda yapın.') }}</th></tr></thead>
+<tbody>{% for p in profiles %}<tr><td>{{ p.label }}<span class="sub mono">{{ p.id }}</span></td><td>{{ p.vendor }}</td><td>{{ 'Salt okunur' if p.read_only else 'Okuma ve ayar' }}</td><td>{{ p.protocols|map('replace', 'ssh', 'SSH')|map('replace', 'telnet', 'Telnet')|join(', ') }}</td>
+<td>{{ p.options.values()|map(attribute='label')|join(', ') or 'Yok' }}</td><td>{{ {'field': 'Gerçek cihazda doğrulandı', 'simulator': 'Simülatörde test edildi', 'none': 'Taslak, doğrulanmadı'}[p.verified] }}</td></tr>{% endfor %}</tbody></table></div>
+<h2>Profil ekleme veya değiştirme</h2>
+<p>YAML dosyasını şu klasöre koyup uygulamayı yeniden başlatın. Yerleşik bir profille aynı <code>id</code> kullanılırsa yalnızca yazdığınız satırlar değişir.</p>
+<p><code>{{ folder }}</code></p>
+{% endblock %}

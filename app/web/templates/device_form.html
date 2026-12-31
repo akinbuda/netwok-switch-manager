@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}{{ 'Cihazı düzenle' if editing else 'Cihaz ekle' }} · Switch Aracı{% endblock %}
+{% block main %}
+<a class="back" href="{{ '/cihaz/' ~ editing.id if editing else '/' }}">{{ editing.name if editing else 'Cihazlar' }}</a>
+<h1>{{ 'Cihazı düzenle' if editing else 'Cihaz ekle' }}</h1>
+{% if errors %}<div class="notice bad" role="alert"><strong>Kaydedilemedi</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if not editing %}<section class="finder">
+  <h2>Ağdaki switch'leri bul</h2>
+  <form class="inline" hx-post="/ag-tara" hx-target="#scan" hx-disabled-elt="find button"><label>Aranacak ağ<input name="aralik" class="mono" value="{{ networks }}" placeholder="192.168.1.0/24" required></label><button class="btn primary">Ara</button></form>
+  <p class="quiet">SSH, Telnet, SNMP veya web arayüzü açık switch'leri bulur, web arayüzlü Smart modeller dahil. Şifrenizi göndermez, ayar değiştirmez.</p>
+  <div id="scan" {% if scan %}hx-get="/ag-tara" hx-trigger="load"{% endif %}></div>
+</section>
+<h2>Elle ekle</h2>{% endif %}
+<form method="post" class="form" id="device-form" autocomplete="off">
+  <label>Ad {{ tip('Listede görünen ad. Cihazın kendi adını değiştirmez.') }}
+    <input name="name" value="{{ v.name or '' }}" maxlength="64" required placeholder="Depo switch"></label>
+  <label>Müşteri veya şube (isteğe bağlı) {{ tip('Cihaz listesi buna göre gruplanır.') }}
+    <input name="site" value="{{ v.site or '' }}" maxlength="40" list="sites" placeholder="Merkez ofis"><datalist id="sites">{% for x in sites %}<option value="{{ x }}">{% endfor %}</datalist></label>
+  <label>Marka / model ailesi {{ tip('Komut dili buna göre seçilir. Yanlış seçerseniz bağlantı sırasında uyarılırsınız.') }}
+    <select name="profile_id" id="profile" required>
+      <option value="">Seçin</option>
+      {% for vendor, items in registry.ordered()|groupby('vendor') %}<optgroup label="{{ vendor }}">
+        {% for p in items %}<option value="{{ p.id }}" data-protocols="{{ p.protocols|join(' ') }}" data-note="{{ p.note }}" {% if v.profile_id == p.id %}selected{% endif %}>{{ p.label }}{{ ' (salt okunur)' if p.read_only }}</option>{% endfor %}
+      </optgroup>{% endfor %}
+    </select><small id="profile-note"></small></label>
+  {% if v.protocol == 'serial' %}<input type="hidden" name="protocol" value="serial"><input type="hidden" name="port" value="1">
+  <div class="pair"><label>COM port<input name="host" value="{{ v.host or '' }}" required class="mono"></label>
+    <label class="narrow">Hız (baud)<input name="baud" type="number" value="{{ v.baud or 9600 }}" required class="mono"></label></div>
+  {% else %}
+  <div class="pair">
+    <label>IP adresi<input name="host" value="{{ v.host or '' }}" required placeholder="192.168.1.10" class="mono"></label>
+    <label>Bağlantı türü {{ tip('SSH şifrelidir ve önerilir. Telnet yalnızca SSH desteklemeyen eski cihazlar içindir.') }}
+      <select name="protocol" id="protocol">{% for id, text in [('ssh', 'SSH'), ('telnet', 'Telnet'), ('snmp', 'SNMP')] %}<option value="{{ id }}" {% if v.protocol == id %}selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+    <label class="narrow">Port<input name="port" id="port" type="number" min="1" max="65535" value="{{ v.port or 22 }}" required class="mono"></label>
+  </div>
+  {% endif %}
+  <p class="notice warn" id="telnet-note" hidden>Telnet, şifreyi ağda düz metin olarak gönderir. Yalnızca güvendiğiniz bir ağda veya doğrudan kabloyla kullanın.</p>
+  <p class="notice warn" id="snmp-note" hidden>Bu modelde komut satırı yoktur, ayarlar SNMP v2c ile yapılır. Switch'in web arayüzünde SNMP'yi açın ve <strong>yazma yetkili (Read Write)</strong> bir topluluk adı ekleyin. Kolay tahmin edilen adları (private gibi) kullanmayın. SNMP v2c bu adı ağda düz metin olarak gönderir.</p>
+  <div class="pair">
+    <label data-cli>Kullanıcı adı<input name="username" value="{{ v.username or '' }}" maxlength="64" autocomplete="off"></label>
+    <label><span id="secret-label">Şifre</span><input name="password" type="password" autocomplete="new-password" {% if editing %}placeholder="Değiştirmek için yazın"{% else %}required{% endif %}></label>
+  </div>
+  <label data-cli>Enable şifresi (varsa) {{ tip('Bazı cihazlar yönetici moduna geçerken ikinci bir şifre ister. Boş bırakırsanız normal şifre denenir.') }}
+    <input name="enable_password" type="password" autocomplete="new-password" {% if has_enable %}placeholder="Kayıtlı. Değiştirmek için yazın"{% endif %}></label>
+  <label data-cli>SNMP topluluk adı (isteğe bağlı) {{ tip('Yalnızca okuma yetkili (RO) bir ad girin. Komutla okunamayan teşhis bilgileri SNMP v2c ile tamamlanır.') }}
+    <input name="community" type="password" maxlength="64" autocomplete="new-password" {% if has_community %}placeholder="Kayıtlı. Değiştirmek için yazın"{% endif %}></label>
+  {% if has_community %}<label class="check" data-cli><input type="checkbox" name="clear_community" value="1"> Kayıtlı SNMP topluluk adını sil</label>{% endif %}
+  {% if has_enable %}<label class="check" data-cli><input type="checkbox" name="clear_enable" value="1"> Kayıtlı enable şifresini sil</label>{% endif %}
+  <div class="actions"><button class="btn primary">Kaydet</button><a class="btn" href="{{ '/cihaz/' ~ editing.id if editing else '/' }}">Vazgeç</a></div>
+</form>
+{% if editing %}
+<form method="post" action="/cihaz/{{ editing.id }}/sil" class="danger" data-confirm="{{ editing.name }} listeden ve şifre kasasından silinsin mi? Cihazın kendi ayarları değişmez, alınmış yedek dosyaları silinmez.">
+  <button class="btn bad">Cihazı listeden sil</button>
+</form>
+{% endif %}
+{% endblock %}

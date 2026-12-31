@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Switch değiştir · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Switch değiştir</h1>
+<p class="lead">Bozulan veya eskiyen switch'in ayarlarını yeni switch'e taşır. Yeni switch başka marka olabilir: VLAN'lar, port ayarları ve özellikler yeni markanın komutlarına çevrilir.</p>
+{% if olds and news|length > 1 %}<form class="form" hx-post="/degistir/plan" hx-target="#swap" hx-disabled-elt="find .primary">
+  <label>Eski switch'in yedeği<select name="eski" required><option value="">Seçin</option>{% for d, bs in olds %}<optgroup label="{{ d.name }}{% if d.site %} ({{ d.site }}){% endif %}">{% for b in bs %}<option value="{{ d.id }}/{{ b.name }}">{{ d.name }}, {{ b.taken.strftime('%d.%m.%Y %H:%M') }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+  <label>Yeni switch<select name="yeni" required><option value="">Seçin</option>{% for d in news %}<option value="{{ d.id }}">{{ d.name }} ({{ registry.profiles[d.profile_id].label }}, {{ d.address }})</option>{% endfor %}</select><small>Yeni switch'i önce <a href="/ilk-kurulum">İlk kurulum</a> ile hazırlayın veya listeye ekleyin.</small></label>
+  <button class="btn primary"><span class="idle">Yeni switch'i oku ve planı göster</span><span class="busy">Yeni switch okunuyor…</span></button></form>
+<div id="swap" class="after" aria-live="polite"></div>
+{% else %}<div class="empty"><h2>{{ 'Eski switch için yedek yok' if not olds else 'Yeni switch listede yok' }}</h2><p>{% if not olds %}Taşıma, eski switch'in yedeğinden yapılır. Switch çalışırken <a href="/oto-yedek">otomatik yedeği</a> açarsanız bozulduğunda ayarları elinizde olur.{% else %}Eski ve yeni switch'in ikisi de listede olmalı. Yeni switch'i <a href="/ilk-kurulum">İlk kurulum</a> ile ekleyin.{% endif %}</p></div>{% endif %}
+{% endblock %}

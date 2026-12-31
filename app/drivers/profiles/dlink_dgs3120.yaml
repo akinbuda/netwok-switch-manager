@@ -1,0 +1,21 @@
+id: dlink_dgs3120
+extends: dlink
+label: D-Link DGS-3120 / 3420 / 3620
+note: '"config vlan ..." komutlarını kullanan DGS-3120, 3420 ve 3620.'
+options: { save_cmd: { default: save_all }, vlan_ref: { default: vlanid } }
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  mirror:
+    add: |
+      {% if old %}
+      delete mirror group_id 1
+      {% endif %}
+      create mirror group_id 1
+      config mirror group_id 1 target_port {{ dest }}
+      config mirror group_id 1 add source ports {{ source }} both
+      config mirror group_id 1 state enable
+      enable mirror
+    remove: |
+      delete mirror group_id 1
+    each: ['^config mirror group_id 1 add source ports (?P<source>\S+) both']
+    also: ['^config mirror group_id 1 target_port (?P<dest>\S+)']

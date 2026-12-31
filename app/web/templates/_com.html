@@ -1,0 +1,4 @@
+<fieldset id="com"><legend>COM port</legend>
+{% for c in ports %}<label class="check"><input type="radio" name="host" value="{{ c.name }}" {% if v.host == c.name or not v.host and loop.first %}checked{% endif %}> <strong>{{ c.name }}</strong>{% if c.description %} {{ c.description }}{% endif %}{% if c.chip %} <span class="badge">{{ c.chip }}</span>{% endif %}</label>
+{% else %}<p class="none">COM port bulunamadı. USB-konsol kablosunu takıp listeyi yenileyin. Takılıysa Aygıt Yöneticisi'nde CH340, FTDI veya Prolific sürücüsünü kontrol edin.</p>{% endfor %}
+<button type="button" class="btn" hx-get="/ilk-kurulum/com" hx-target="#com" hx-swap="outerHTML">Listeyi yenile</button></fieldset>

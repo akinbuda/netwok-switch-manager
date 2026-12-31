@@ -1,0 +1,16 @@
+{% from "_macros.html" import tip %}
+{% if p.options %}
+<p class="quiet">Aynı markanın farklı model ve sürümleri farklı komutlar kullanabilir. Otomatik seçim yanlışsa buradan düzeltin; ayar yalnızca bu cihaz için geçerlidir.</p>
+{% if saved %}<div class="notice ok" role="status">Kaydedildi. Bundan sonra üretilen komutlar bu seçimleri kullanır.</div>{% endif %}
+<form class="form" hx-post="/cihaz/{{ d.id }}/lehce" hx-target="#pane-dialect">
+  {% for key, o in p.options.items() %}{% set r = options[key] %}
+  <label>{{ o.label }}{% if o.help %} {{ tip(o.help) }}{% endif %}
+    <select name="{{ key }}">
+      <option value="">Otomatik{% if r.source != 'manual' %} ({{ o.choices[r.value].label }}){% endif %}</option>
+      {% for k, c in o.choices.items() %}<option value="{{ k }}" {% if r.source == 'manual' and r.value == k %}selected{% endif %}>{{ c.label }}</option>{% endfor %}
+    </select>
+    <small>{{ {'manual': 'Elle seçildi', 'config': 'Cihazın kendi yapılandırmasından algılandı', 'preset': 'Model/sürüme göre seçildi: ' ~ r.detail, 'default': 'Marka varsayılanı'}[r.source] }}</small></label>
+  {% endfor %}
+  <div class="actions"><button class="btn primary">Lehçeyi kaydet</button></div>
+</form>
+{% else %}<p>Bu profilde ayarlanabilir komut farkı yok.</p>{% endif %}

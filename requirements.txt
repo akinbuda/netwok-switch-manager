@@ -1,0 +1,19 @@
+# Paramiko BİLEREK 3.5.1'e sabitlendi: 5.x sürümü eski switch'lerin kullandığı
+# SHA-1 tabanlı SSH algoritmalarını kaldırdı. Yükseltmeyin.
+paramiko==3.5.1
+cryptography==51.0.1
+netmiko==4.8.0
+fastapi==0.170.4
+uvicorn==0.58.0
+jinja2==3.1.6
+python-multipart==0.0.37
+pydantic==2.14.4
+PyYAML==6.0.5
+keyring==25.7.0
+pyserial==3.5
+pywebview==6.2.1
+psutil==7.2.2
+scapy==2.8.0
+openpyxl==3.1.5
+fpdf2==2.9.0
+pillow==13.0.0

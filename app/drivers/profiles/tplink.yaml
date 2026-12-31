@@ -1,0 +1,106 @@
+id: tplink
+vendor: TP-Link
+label: TP-Link JetStream (T ve TL-SG yönetilebilir)
+note: Easy Smart modelleri CLI vermez. Omada denetleyicisine bağlı switch'te ayarları denetleyiciden yapın.
+verified: none
+netmiko_type: tplink_jetstream
+factory_login: 'Kullanıcı adı admin, şifre admin. Yeni sürümlerde ilk girişte şifre belirlenir.'
+session:
+  prompt: '^\S+?(?:\([\w\-/]+\))?[#>]$'
+  config_prompt: '\([\w\-/]+\)#$'
+  config_enter: [configure]
+  config_exit: end
+  enable: true
+  more: 'Press any key to continue.*|--More--.*'
+detect: { command: show system-info, regex: 'JetStream|TP-?LINK|Hardware Version' }
+facts:
+  commands: [show system-info]
+  hostname: '^\s*System Name\s*-\s*(\S+)'
+  model: '^\s*Hardware Version\s*-\s*(\S+)'
+  version: '^\s*(?:Software|Firmware) Version\s*-\s*(.+)$'
+  serial: '^\s*Serial Number\s*-\s*(\S+)'
+  mac: '^\s*Mac Address\s*-\s*(\S+)'
+parse:
+  config: show running-config
+  status: show interface status
+  status_row: '^(?P<port>(?:Gi|Te|Fa|Two)\d+/\d+/\d+)\s+(?P<link>LinkUp|LinkDown|Disabled)\b'
+  port_alias: { ten-gigabitEthernet: Te, two-gigabitEthernet: Two, gigabitEthernet: Gi, fastEthernet: Fa }
+  port_format: '{}{}'
+  vlan_list: '^vlan ([\d,\-]+)$'
+  vlan_header: '^vlan (\d+)$'
+  vlan_name: '^name (.+)$'
+  interface_header: '^interface ((?:ten-|two-)?gigabitEthernet|fastEthernet) (\d+/\d+/\d+)$'
+  access_vlan: '^switchport pvid (\d+)$'
+  trunk_native: '^switchport pvid (\d+)$'
+  trunk_allowed: '^switchport general allowed vlan (\S+) tagged$'
+  default_mode: access
+  trunk_default: none
+  svi_header: '^interface vlan (\d+)$'
+  gateway: '^ip route 0\.0\.0\.0 0\.0\.0\.0 (\d\S+)'
+  special: '^channel-group \d+.*$'
+errors:
+  - '^\s*Error\s*:|^\s*%?\s*(?:Bad command|Invalid|Incomplete|Ambiguous)'
+commands:
+  hostname: hostname "{{ name }}"
+  vlan_create: |
+    vlan {{ vlan }}
+    name "{{ name }}"
+    exit
+  vlan_delete: no vlan {{ vlan }}
+  # Yeni VLAN önce eklenir; port hiçbir an VLAN'sız kalmaz.
+  port_access: |
+    interface {{ port | spaced }}
+    {% if cur.pvid != vlan or vlan in cur.tagged %}
+    switchport general allowed vlan {{ vlan }} untagged
+    switchport pvid {{ vlan }}
+    {% endif %}
+    {% if cur.pvid and cur.pvid != vlan %}
+    no switchport general allowed vlan {{ cur.pvid }}
+    {% endif %}
+    {% for v in cur.tagged if v != vlan %}
+    no switchport general allowed vlan {{ v }}
+    {% endfor %}
+    exit
+  port_trunk: |
+    interface {{ port | spaced }}
+    {% if cur.pvid != native %}
+    switchport general allowed vlan {{ native }} untagged
+    switchport pvid {{ native }}
+    {% if cur.pvid and cur.pvid not in tagged %}
+    no switchport general allowed vlan {{ cur.pvid }}
+    {% endif %}
+    {% endif %}
+    switchport general allowed vlan {{ tagged | dash }} tagged
+    {% for v in cur.tagged if v not in tagged and v != native %}
+    no switchport general allowed vlan {{ v }}
+    {% endfor %}
+    exit
+  port_description: |
+    interface {{ port | spaced }}
+    {{ 'description "' ~ text ~ '"' if text else 'no description' }}
+    exit
+  port_admin: |
+    interface {{ port | spaced }}
+    {{ 'no shutdown' if enabled else 'shutdown' }}
+    exit
+  port_poe: |
+    interface {{ port | spaced }}
+    power inline supply {{ 'enable' if enabled else 'disable' }}
+    exit
+  user: user name {{ username }} privilege admin password 0 {{ password }}
+save:
+  command: copy running-config startup-config
+  success: 'OK|success'
+diag:
+  macs:
+    command: show mac address-table all
+    row: '^\s*(?P<mac>(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2})\s+(?P<vlan>\d+)\s+(?P<port>\S+)'
+  lldp:
+    command: show lldp neighbor-information interface
+    split: '^\s*(?P<port>\S+\d/\d+/\d+)\s*:?\s*$'
+    fields:
+      chassis: '^\s*Chassis ID\s*:\s*(.+)$'
+      remote_port: '^\s*Port ID\s*:\s*(.+)$'
+      name: '^\s*System name\s*:\s*(.+)$'
+      model: '^\s*System description\s*:\s*(.+)$'
+      ip: '^\s*Management address\s*:\s*(\d\S+)'

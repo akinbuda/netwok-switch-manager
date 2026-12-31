@@ -1,0 +1,383 @@
+id: dlink_ios
+vendor: D-Link
+label: D-Link, diğer yeni modeller (Cisco benzeri CLI)
+note: 'Listede kendi adı olmayan, "switchport access vlan ..." komutlarını kullanan modeller.'
+verified: none
+netmiko_type: cisco_ios
+factory_login: 'Kullanıcı adı admin, şifre admin veya boş olabilir.'
+session:
+  prompt: '^\S+?(?:\([\w\-/]+\))?[#>]$'
+  config_prompt: '\([\w\-/]+\)#$'
+  config_enter: [configure terminal]
+  config_exit: end
+  enable: true
+  more: '(?:CTRL\+C\s+)?ESC\s+q\s+Quit.*'
+detect: { command: show version, regex: 'D-?Link|DGS-|DXS-' }
+facts:
+  commands: [show version]
+  hostname: '^hostname (\S+)'
+  model: '\b((?:DGS|DXS)-[\w\-/]+)'
+  version: '(?i:Runtime\s*:?\s*V?|\bV)(\d+\.\d+\.\w+)'
+  mac: 'System MAC Address\s*:\s*(\S+)'
+parse:
+  config: show running-config
+  status: show interfaces status
+  status_row: '^(?P<port>eth\d+/\d+/\d+)\s+(?P<link>connected|not-connected|disabled|err-disabled)\b'
+  port_format: 'eth{}'
+  vlan_list: '^vlan ([\d,\-]+)$'
+  vlan_header: '^vlan (\d+)$'
+  vlan_name: '^name (.+)$'
+  interface_header: '^interface (?:ethernet |eth)(\d+/\d+/\d+)$'
+  mode: '^switchport mode (access|trunk|hybrid)'
+  access_vlan: '^switchport access vlan (\d+)$'
+  trunk_native: '^switchport trunk native vlan (\d+)$'
+  trunk_allowed: '^switchport trunk allowed vlan (.+)$'
+  default_mode: hybrid
+  trunk_default: all
+  svi_header: '^interface vlan ?(\d+)$'
+  gateway: '^ip route 0\.0\.0\.0 0\.0\.0\.0 (\d\S+)'
+  special: '^(?:channel-group .+|switchport hybrid .+)$'
+errors:
+  - '^\s*%\s*(?:Invalid|Incomplete|Ambiguous)|^\s*ERROR|^\s*Failure'
+answers:
+  - { expect: '\(y/n\)\s*\[.\]\s*:?', send: y }
+commands:
+  port_security: |
+    interface {{ port }}
+    {% if enabled %}
+    switchport port-security maximum {{ max }}
+    switchport port-security violation restrict
+    switchport port-security mode permanent
+    switchport port-security
+    {% else %}
+    no switchport port-security
+    no switchport port-security mode
+    no switchport port-security violation
+    no switchport port-security maximum
+    {% endif %}
+    exit
+  dhcp_guard: |
+    {% if enabled %}
+    {% for p in trust_add %}
+    interface {{ p }}
+    ip dhcp snooping trust
+    exit
+    {% endfor %}
+    {% for p in trust_del %}
+    interface {{ p }}
+    no ip dhcp snooping trust
+    exit
+    {% endfor %}
+    ip dhcp snooping vlan {{ vlans | dash }}
+    ip dhcp snooping
+    {% else %}
+    no ip dhcp snooping
+    no ip dhcp snooping vlan {{ vlans | dash }}
+    {% for p in state.dhcp_trusted %}
+    interface {{ p }}
+    no ip dhcp snooping trust
+    exit
+    {% endfor %}
+    {% endif %}
+  lag_create: |
+    {% for p in ports %}
+    interface {{ p.name }}
+    channel-group {{ group }} mode active
+    exit
+    {% endfor %}
+  lag_delete: |
+    {% for p in ports %}
+    interface {{ p.name }}
+    no channel-group
+    exit
+    {% endfor %}
+    no interface {{ name }}
+  user_delete: no username {{ username }}
+  snmp_add: |
+    snmp-server
+    snmp-server community {{ community }} ro
+  snmp_delete: no snmp-server community {{ community }}
+  hostname: hostname {{ name }}
+  vlan_create: |
+    vlan {{ vlan }}
+    name {{ name }}
+    exit
+  vlan_delete: no vlan {{ vlan }}
+  port_access: |
+    interface {{ port }}
+    switchport mode access
+    switchport access vlan {{ vlan }}
+    exit
+  port_trunk: |
+    interface {{ port }}
+    switchport mode trunk
+    switchport trunk native vlan {{ native }}
+    switchport trunk allowed vlan {{ allowed | dash }}
+    exit
+  port_description: |
+    interface {{ port }}
+    {{ 'description ' ~ text if text else 'no description' }}
+    exit
+  port_admin: |
+    interface {{ port }}
+    {{ 'no shutdown' if enabled else 'shutdown' }}
+    exit
+  port_poe: |
+    interface {{ port }}
+    poe power-inline {{ 'auto' if enabled else 'never' }}
+    exit
+  port_speed: |
+    interface {{ port }}
+    speed {{ speed.split('-')[0] }}
+    duplex {{ speed.split('-')[-1] }}
+    exit
+  dns: ip name-server {{ server }}
+  ntp: |
+    sntp server {{ server }}
+    sntp enable
+  user: username {{ username }} privilege 15 password 0 {{ password }}
+  mgmt_dhcp: |
+    interface vlan {{ vlan }}
+    ip address dhcp
+    exit
+  mgmt_ip: |
+    {% if gateway and gateway != old_gateway %}
+    {% if old_gateway %}
+    no ip route 0.0.0.0 0.0.0.0 {{ old_gateway }}
+    {% endif %}
+    ip route 0.0.0.0 0.0.0.0 {{ gateway }}
+    {% endif %}
+    {% if not same_ip %}
+    interface vlan {{ vlan }}
+    ip address {{ ip }} {{ mask }}
+    {% endif %}
+  mgmt_remove: |
+    interface vlan {{ vlan }}
+    no ip address
+    exit
+save:
+  command: copy running-config startup-config
+  answers:
+    - { expect: '\[y/n\]\s*:?', send: y }
+    - { expect: 'filename\s*\[?startup-config\]?\s*\??', send: '' }
+  success: 'Done|Success|OK'
+diag:
+  arp: 'show arp'
+  macs:
+    command: show mac-address-table
+    row: '^\s*(?P<vlan>\d+)\s+(?P<mac>(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2})\s+\w+\s+(?P<port>\S+)'
+  lldp:
+    command: show lldp neighbors interface {{ ports }}
+    split: '^\s*Port ID\s*:\s*(?P<port>eth\S+)'
+    fields:
+      chassis: '^\s*Chassis ID\s*:\s*(.+)$'
+      remote_port: '^\s*Port Description\s*:[ \t]*(.+)$'
+      name: '^\s*System Name\s*:[ \t]*(.+)$'
+      model: '^\s*System Description\s*:[ \t]*(.+)$'
+  traffic:
+    command: show interfaces
+    split: '^\s*(?P<port>[Ee]th\S+) is '
+    fields: { rx: 'RX bytes:\s*(\d+)', tx: 'TX bytes:\s*(\d+)' }
+loop:
+  guard:
+    command: show loopback-detection
+    row: '^\s*(?P<port>eth\S+)\s+(?:\S+\s+)??(?P<status>Normal|Loop\w*|Disabled)\b'
+  guard_hit: 'loop'
+  stp:
+    command: show spanning-tree
+    row: '^\s*(?P<port>eth\S+)\s+(?P<role>[A-Za-z]+)\s+(?P<status>[A-Za-z]+)'
+  counters:
+    command: show interfaces counters
+    split: '^\s*(?P<port>eth\S+) counters'
+    fields:
+      bcast: 'rxHCBroadcastPkts\s*:\s*(\d+)'
+  log: show logging
+  clear_log: clear logging
+strip:
+  - { title: erişim listesi (ACL), match: '^(?:ip|mac) access-group \S+(?: \w+)?$', undo: 'no {{ line }}' }
+  - { title: port güvenliği, match: '^switchport port-security$', undo: no switchport port-security, covers: '^switchport port-security ' }
+  - { title: port yalıtımı, match: '^switchport protected$', undo: no switchport protected }
+factory:
+  commands: [reset system]
+  answers:
+    - { expect: '\(y/n\)\s*(?:\[n\])?\s*[?:]?|\[y/n\]\s*:?', send: y }
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - { id: stp, on_line: '^spanning-tree global state enable', enable: spanning-tree global state enable, disable: spanning-tree global state disable }
+  - id: loop_guard
+    on_line: '^loopback-detection\s*$'
+    enable: |
+      loopback-detection
+      {% for p in ports %}
+      interface {{ p }}
+      loopback-detection
+      exit
+      {% endfor %}
+    disable: no loopback-detection
+  - { id: lldp, on_line: '^lldp run', enable: lldp run, disable: no lldp run }
+poe:
+  tables:
+    - command: [show poe power-inline, show poe power-inline status]
+      row: '^\s*(?P<port>eth\d+/\d+/\d+)\s+(?P<status>delivering|searching|disabled|requesting|faulty\S*)\s+(?:class-)?(?P<cls>\S+)\s+(?P<limit>[\d.]+)\s+(?P<watt>[\d.]+)'
+# Firmware. Komutlar üretici belgelerindeki yazıma göredir, gerçek cihazda doğrulanmadı.
+firmware:
+  ext: [.had, .bin]
+  upload: 'copy tftp: //{{ server }}/{{ file }} flash: {{ file }}'
+  verify: dir
+  verified: '(?<!\d){{ re_size }}\s.*{{ re_file }}'
+  activate: [configure terminal, 'boot image {{ file }}', end]
+  reboot: reboot
+  answers:
+    - { expect: '[\[(]y/n[\])]\s*(?:\[.\])?\s*[?:]?', send: y }
+  keeps: Eski yazılım dosyası switch'te silinmez.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'port-channel {}', header: '^interface port-channel ?(\d+)$', member: '^channel-group (\d+)' }
+accounts: { users: '^username (\S+)', snmp: '^snmp-server community (?:0 )?(?P<name>(?!7 )\S+).*$' }
+reboot:
+  command: reboot
+  answers:
+    - { expect: '\bsave\b[^\n]*[\[(]y/n[\])]\s*[?:]?', send: n }
+    - { expect: '[\[(]y/n[\])]\s*(?:\[.\])?\s*[?:]?', send: y }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_on: '^switchport port-security$', port_max: '^switchport port-security maximum (\d+)', dhcp_on: '^ip dhcp snooping$', trust: '^ip dhcp snooping trust$' }
+cable:
+  start: ['test cable-diagnostics interface {{ port }}']
+  wait: 4
+  show: show cable-diagnostics interface {{ port }}
+  row: '^\s*(?:eth\S+\s+\S+\s+Link \S+\s+)?Pair\s?(?P<pair>\d)\s+(?P<status>\S+)\s+(?:at\s+)?(?P<length>\d+)\s*M?|^\s*eth\S+\s+\S+\s+Link \S+\s+(?P<status2>OK|\S+)\s+(?P<length2>\d+|-)\s*$'
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  isolate:
+    add: |
+      interface {{ port }}
+      traffic-segmentation forward interface {{ uplink|replace("eth", "ethernet ") }}
+      exit
+    remove: |
+      interface {{ port }}
+      no traffic-segmentation forward interface {{ uplink|replace("eth", "ethernet ") }}
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > traffic-segmentation forward interface (?:ethernet |eth)?(?P<uplink>\S+)$']
+  mirror:
+    add: |
+      {% if old %}
+      no monitor session 1
+      {% endif %}
+      monitor session 1 destination interface {{ dest|replace("eth", "ethernet ") }}
+      monitor session 1 source interface {{ source|replace("eth", "ethernet ") }} both
+    remove: |
+      no monitor session 1
+    each: ['^monitor session 1 source interface (?:ethernet |eth)?(?P<source>\S+)']
+    also: ['^monitor session 1 destination interface (?:ethernet |eth)?(?P<dest>\S+)']
+  rate:
+    add: |
+      interface {{ port }}
+      rate-limit input {{ kbps }}
+      rate-limit output {{ kbps }}
+      exit
+    remove: |
+      interface {{ port }}
+      no rate-limit input
+      no rate-limit output
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > rate-limit output (?P<kbps>\d+)']
+    also: ['^interface (?:ethernet |eth)<<port>> > rate-limit input <<kbps>>\b']
+  priority:
+    add: |
+      interface {{ port }}
+      mls qos cos {{ level }}
+      exit
+    remove: |
+      interface {{ port }}
+      no mls qos cos
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > mls qos cos (?P<level>\d)$']
+  root:
+    add: |
+      spanning-tree priority {{ priority }}
+    remove: |
+      no spanning-tree priority
+    each: ['^spanning-tree priority (?P<priority>\d+)']
+  edge:
+    add: |
+      spanning-tree bpdu-protection
+      interface {{ port }}
+      spanning-tree portfast edge
+      spanning-tree bpdu-protection shutdown
+      exit
+    remove: |
+      interface {{ port }}
+      no spanning-tree portfast
+      no spanning-tree bpdu-protection
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > spanning-tree portfast edge$']
+    also: ['^interface (?:ethernet |eth)<<port>> > spanning-tree bpdu-protection shutdown$']
+  svi:
+    add: |
+      interface vlan {{ vlan }}
+      ip address {{ address_ip }} {{ address_mask }}
+      exit
+    remove: |
+      no interface vlan {{ vlan }}
+  route:
+    add: |
+      {% if old %}
+      no ip route {{ net_ip }} {{ net_mask }} {{ old.via }}
+      {% endif %}
+      ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    remove: |
+      no ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    each: ['^ip route (?!0\.0\.0\.0 )(?P<net_ip>\S+) (?P<net_mask>\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      service dhcp
+      {% if old %}
+      no ip dhcp pool VLAN{{ vlan }}
+      {% endif %}
+      {% for a, b in skips %}
+      no ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+      {% for a, b in spans %}
+      ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+      ip dhcp pool VLAN{{ vlan }}
+      network {{ src_ip }} {{ src_mask }}
+      default-router {{ gw }}
+      dns-server {{ dns }}
+      exit
+    remove: |
+      no ip dhcp pool VLAN{{ vlan }}
+      {% for a, b in skips %}
+      no ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+    each: ['^ip dhcp pool VLAN(?P<vlan>\d+)$']
+    also: ['^ip dhcp pool VLAN<<vlan>> > network \S+']
+    may: ['^ip dhcp pool VLAN<<vlan>> > dns-server (?P<dns>\S+)']
+  radius:
+    add: |
+      aaa new-model
+      aaa authentication login default local
+      aaa authentication dot1x default group radius
+      radius-server host {{ server }} key 0 {{ secret }}
+    remove: |
+      no radius-server host {{ server }}
+    each: ['^radius-server host (?P<server>\d\S+)']
+    note: 'Switch girişini yerel kullanıcılara bağlayan satırlar da eklenir.'
+  dot1x:
+    add: |
+      dot1x system-auth-control
+      interface {{ port }}
+      dot1x pae authenticator
+      dot1x port-control auto
+      exit
+    remove: |
+      interface {{ port }}
+      no dot1x port-control
+      no dot1x pae authenticator
+      exit
+    each: ['^interface (?:ethernet |eth)(?P<port>\S+) > dot1x pae authenticator$']
+  syslog:
+    add: |
+      logging server {{ server }}
+    remove: |
+      no logging server {{ server }}
+    each: ['^logging server (?P<server>\d\S+)']

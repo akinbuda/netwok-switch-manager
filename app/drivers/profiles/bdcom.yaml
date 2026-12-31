@@ -1,0 +1,372 @@
+id: bdcom
+vendor: BDCOM
+label: BDCOM S / P serisi
+verified: simulator
+netmiko_type: bdcom
+factory_login: 'Kullanıcı adı admin, şifre admin.'
+session:
+  prompt: '^[^\s#>]+[#>]$'
+  config_prompt: '_config\S*#$'
+  config_enter: [config]
+  config_exit: exit
+  enable: true
+  setup: [terminal length 0]
+detect: { command: show version, regex: 'BDCOM|Baud Data' }
+facts:
+  commands: [show version]
+  hostname: '^hostname (\S+)'
+  model: '^BDCOM(?:\(tm\))?\s+(\S+)'
+  version: 'Version\s+(\S+)'
+  serial: 'Serial num\s*:\s*(\w+)'
+  mac: 'MAC[- ]?Address\s*:?\s*([0-9A-Fa-f][0-9A-Fa-f.:\-]{11,16})'
+parse:
+  config: show running-config
+  status: show interface brief
+  status_row: '^(?P<port>[a-z]+\d+/\d+(?:/\d+)?)\s+(?:.*?\s)?(?P<link>up|down|shutdown)\s'
+  port_alias: { GigaEthernet: g, TGigaEthernet: tg, FastEthernet: f }
+  vlan_list: '^vlan ([\d,\-]+)$'
+  vlan_header: '^vlan (\d+)$'
+  vlan_name: '^name (.+)$'
+  interface_header: '^interface ((?:T?GigaEthernet|FastEthernet)\d+/\d+(?:/\d+)?)$'
+  mode: '^switchport mode (access|trunk)'
+  access_vlan: '^switchport (?:pvid|access vlan) (\d+)$'
+  trunk_native: '^switchport (?:pvid|trunk native vlan) (\d+)$'
+  trunk_allowed: '^switchport trunk (?:vlan-allowed|allowed vlan) (.+)$'
+  default_mode: access
+  trunk_default: all
+  svi_header: '^interface (?:VLAN|vlan) ?(\d+)$'
+  gateway: '^ip (?:route default|default-gateway|route 0\.0\.0\.0 0\.0\.0\.0) (\d\S+)'
+  special: '^aggregator-group \d+.*$'
+options:
+  access_vlan_cmd:
+    label: Access port VLAN komutu
+    help: Cihazın yapılandırmasında hangisi görülürse otomatik seçilir.
+    default: pvid
+    choices:
+      pvid: { label: 'switchport pvid 10', evidence: '^ +switchport pvid \d+' }
+      access_vlan: { label: 'switchport access vlan 10', evidence: '^ +switchport access vlan \d+' }
+  trunk_cmd:
+    label: Trunk port komutları
+    help: Trunk'ta izinli ve etiketsiz VLAN'ın yazım biçimi.
+    default: bdcom
+    choices:
+      bdcom: { label: 'switchport trunk vlan-allowed 10,20', evidence: '^ +switchport trunk vlan-(?:allowed|untagged) ' }
+      cisco: { label: 'switchport trunk allowed vlan 10,20', evidence: '^ +switchport trunk (?:allowed|native) vlan ' }
+  gateway_cmd:
+    label: Ağ geçidi komutu
+    default: route
+    choices:
+      route: { label: 'ip route default 10.0.0.1', evidence: '^ip route default ' }
+      gateway: { label: 'ip default-gateway 10.0.0.1', evidence: '^ip default-gateway ' }
+  poe_cmd:
+    label: PoE komutu
+    default: disable
+    choices:
+      disable: { label: 'poe disable / no poe disable' }
+      enable: { label: 'poe enable / no poe enable' }
+  save_cmd:
+    label: Kalıcı kaydetme komutu
+    default: write
+    choices:
+      write: { label: write }
+      write_all: { label: write all }
+      write_memory: { label: write memory }
+      copy: { label: copy running-config startup-config }
+# Model/sürüme göre otomatik lehçe. Örnek:
+#   presets:
+#     - label: S3900 yeni sürüm
+#       model: '^S39'
+#       version: '^2\.[2-9]'
+#       options: { access_vlan_cmd: access_vlan, trunk_cmd: cisco }
+presets: []
+answers:
+  - { expect: '\((?:y/n|yes/no)\)\s*\??', send: y }
+errors:
+  - '^\s*%\s*(?:Unknown|Incomplete|Ambiguous|Invalid|Parameter|Error)'
+  - 'Unknown command|Invalid (?:input|parameter)|Command incomplete'
+commands:
+  dhcp_guard: |
+    {% if enabled %}
+    {% for p in trust_add %}
+    interface {{ p }}
+    dhcp snooping trust
+    exit
+    {% endfor %}
+    {% for p in trust_del %}
+    interface {{ p }}
+    no dhcp snooping trust
+    exit
+    {% endfor %}
+    {% for v in vlans %}
+    ip dhcp-relay snooping vlan {{ v }}
+    {% endfor %}
+    ip dhcp-relay snooping
+    {% else %}
+    no ip dhcp-relay snooping
+    {% for v in vlans %}
+    no ip dhcp-relay snooping vlan {{ v }}
+    {% endfor %}
+    {% for p in state.dhcp_trusted %}
+    interface {{ p }}
+    no dhcp snooping trust
+    exit
+    {% endfor %}
+    {% endif %}
+  lag_create: |
+    interface {{ name }}
+    exit
+    {% for p in ports %}
+    interface {{ p.name }}
+    aggregator-group {{ group }} mode lacp
+    exit
+    {% endfor %}
+  lag_delete: |
+    {% for p in ports %}
+    interface {{ p.name }}
+    no aggregator-group
+    exit
+    {% endfor %}
+    no interface {{ name }}
+  user_delete: no username {{ username }}
+  snmp_add: snmp-server community {{ community }} ro
+  snmp_delete: no snmp-server community {{ community }}
+  hostname: hostname {{ name }}
+  vlan_create: |
+    vlan {{ vlan }}
+    name {{ name }}
+    exit
+  vlan_delete: no vlan {{ vlan }}
+  port_access: |
+    interface {{ port }}
+    {% if cur.mode == 'trunk' %}
+    {% if opt.trunk_cmd == 'cisco' %}
+    no switchport trunk allowed vlan
+    no switchport trunk native vlan
+    {% else %}
+    no switchport trunk vlan-allowed
+    no switchport trunk vlan-untagged
+    {% endif %}
+    {% endif %}
+    switchport mode access
+    {{ 'switchport access vlan' if opt.access_vlan_cmd == 'access_vlan' else 'switchport pvid' }} {{ vlan }}
+    exit
+  port_trunk: |
+    interface {{ port }}
+    switchport mode trunk
+    {% if opt.trunk_cmd == 'cisco' %}
+    switchport trunk native vlan {{ native }}
+    switchport trunk allowed vlan {{ allowed | dash }}
+    {% else %}
+    switchport pvid {{ native }}
+    switchport trunk vlan-allowed {{ allowed | dash }}
+    switchport trunk vlan-untagged {{ native }}
+    {% endif %}
+    exit
+  port_description: |
+    interface {{ port }}
+    {{ 'description ' ~ text if text else 'no description' }}
+    exit
+  port_admin: |
+    interface {{ port }}
+    {{ 'no shutdown' if enabled else 'shutdown' }}
+    exit
+  port_poe: |
+    interface {{ port }}
+    {% if opt.poe_cmd == 'enable' %}
+    {{ 'poe enable' if enabled else 'no poe enable' }}
+    {% else %}
+    {{ 'no poe disable' if enabled else 'poe disable' }}
+    {% endif %}
+    exit
+  port_speed: |
+    interface {{ port }}
+    speed {{ speed.split('-')[0] }}
+    duplex {{ speed.split('-')[-1] }}
+    exit
+  dns: ip name-server {{ server }}
+  ntp: ntp server {{ server }}
+  user: username {{ username }} password 0 {{ password }}
+  ssh: ip sshd enable
+  mgmt_dhcp: |
+    interface vlan {{ vlan }}
+    ip address dhcp
+    exit
+  mgmt_ip: |
+    {% set gw = 'ip route default' if opt.gateway_cmd == 'route' else 'ip default-gateway' %}
+    {% if gateway and gateway != old_gateway %}
+    {% if old_gateway %}
+    no {{ gw }} {{ old_gateway }}
+    {% endif %}
+    {{ gw }} {{ gateway }}
+    {% endif %}
+    {% if not same_ip %}
+    interface vlan {{ vlan }}
+    ip address {{ ip }} {{ mask }}
+    {% endif %}
+  mgmt_remove: |
+    interface vlan {{ vlan }}
+    no ip address
+    exit
+save:
+  command: "{{ {'write': 'write', 'write_all': 'write all', 'write_memory': 'write memory', 'copy': 'copy running-config startup-config'}[opt.save_cmd] }}"
+  answers:
+    - { expect: '\((?:y/n|yes/no)\)\s*\??', send: y }
+    - { expect: 'Destination file ?name\s*\[.*\]\s*\??', send: '' }
+  success: '\bOK\b|success|done'
+diag:
+  arp: 'show arp'
+  macs:
+    command: show mac address-table
+    row: '^\s*(?P<vlan>\d+)\s+(?P<mac>[0-9a-f]{4}[\-.][0-9a-f]{4}[\-.][0-9a-f]{4})\s+\w+\s+(?P<port>\S+)'
+  lldp:
+    command: show lldp neighbors detail
+    split: '^\s*(?:chassis id|Chassis ID)\s*:'
+    fields:
+      chassis: '^\s*chassis id\s*:\s*(.+)$'
+      port: '^\s*local (?:port|interface)(?: id)?\s*:\s*(\S+)'
+      remote_port: '^\s*port id\s*:\s*(.+)$'
+      name: '^\s*system name\s*:[ \t]*(.+)$'
+      model: '^\s*system description\s*:\s*(.+)$'
+      ip: '^\s*(?:IP|Management address)\s*:\s*(\d\S+)'
+  errors:
+    command: show interface
+    split: '^(?P<port>(?:T?Giga|Fast)Ethernet\S+) is '
+    fields:
+      rx: '(\d+) input errors?'
+      crc: '(\d+) CRC'
+      tx: '(\d+) output errors?'
+  traffic:
+    command: show interface
+    split: '^(?P<port>(?:T?Giga|Fast)Ethernet\S+) is '
+    fields: { rx: 'Received \d+ packets, (\d+) bytes', tx: 'Transmit+ed \d+ packets, (\d+) bytes' }
+loop:
+  guard:
+    command: [show loopback-detection, show loopback-detection interface]
+    row: '^\s*(?P<port>\S*\d+/\d+)\s+(?P<status>\S.*)$'
+  guard_hit: '\bloop(?:back)?(?:ed)?\b|err'
+  stp:
+    command: show spanning-tree
+    row: '^\s*(?P<port>\S*\d+/\d+)\s+(?P<role>Root|Desg|Altn|Back|Mstr)\s+(?P<status>[A-Z]{3})'
+  counters:
+    command: show interface
+    split: '^(?P<port>(?:T?Giga|Fast)Ethernet\S+) is '
+    fields:
+      bcast: 'Received[\s\S]*?(\d+) broadcasts?'
+  log: show logging
+  clear_log: clear logging
+strip:
+  - { title: erişim listesi (ACL), match: '^(?:ip|mac) access-group \S+(?: \w+)?$', undo: 'no {{ line }}' }
+  - { title: port güvenliği, match: '^switchport port-security$', undo: no switchport port-security, covers: '^switchport port-security ' }
+  - { title: port yalıtımı, match: '^switchport protected$', undo: no switchport protected }
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - { id: stp, on_line: '^spanning-tree mode ', off_line: '^no spanning-tree', default: unknown, enable: spanning-tree mode rstp, disable: no spanning-tree }
+  - { id: lldp, on_line: '^lldp run', enable: lldp run, disable: no lldp run }
+firmware_note: BDCOM çalışan yazılımın üzerine yazar. Yarıda kesilirse switch açılmayabilir, bu yüzden buradan güncellenmez.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'Port-aggregator{}', header: '^interface Port-aggregator(\d+)$', member: '^aggregator-group (\d+)' }
+accounts: { users: '^username (\S+)', snmp: '^snmp-server community (?:0 )?(?P<name>(?!7 )\S+).*$' }
+reboot:
+  command: reboot
+  answers:
+    - { expect: '\bsave\b[^\n]*\(y/n\)\s*\??', send: n }
+    - { expect: '\(y/n\)\s*\??', send: y }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { dhcp_on: '^ip dhcp-relay snooping$', trust: '^dhcp snooping trust$' }
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  isolate:
+    add: |
+      interface {{ port }}
+      switchport protected
+      exit
+    remove: |
+      interface {{ port }}
+      no switchport protected
+      exit
+    each: ['^interface (?P<port>\S+) > switchport protected$']
+    hide: [uplink]
+  mirror:
+    add: |
+      {% if old %}
+      no mirror session 1
+      {% endif %}
+      mirror session 1 destination interface {{ dest }}
+      mirror session 1 source interface {{ source }} both
+    remove: |
+      no mirror session 1
+    each: ['^mirror session 1 source interface (?P<source>\S+)']
+    also: ['^mirror session 1 destination interface (?P<dest>\S+)']
+  root:
+    add: |
+      spanning-tree rstp priority {{ priority }}
+    remove: |
+      no spanning-tree rstp priority
+    each: ['^spanning-tree rstp priority (?P<priority>\d+)']
+    note: 'RSTP kipi içindir. Cihaz başka bir STP kipindeyse etkisi olmaz.'
+  edge:
+    add: |
+      interface {{ port }}
+      spanning-tree portfast
+      spanning-tree bpduguard enable
+      exit
+    remove: |
+      interface {{ port }}
+      no spanning-tree portfast
+      no spanning-tree bpduguard
+      exit
+    each: ['^interface (?P<port>\S+) > spanning-tree portfast$']
+    also: ['^interface <<port>> > spanning-tree bpduguard enable$']
+  svi:
+    add: |
+      interface VLAN{{ vlan }}
+      ip address {{ address_ip }} {{ address_mask }}
+      exit
+    remove: |
+      no interface VLAN{{ vlan }}
+  route:
+    add: |
+      {% if old %}
+      no ip route {{ net_ip }} {{ net_mask }} {{ old.via }}
+      {% endif %}
+      ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    remove: |
+      no ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    each: ['^ip route (?!0\.0\.0\.0 |default)(?P<net_ip>\S+) (?P<net_mask>\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      {% if old %}
+      no ip dhcpd pool VLAN{{ vlan }}
+      {% endif %}
+      ip dhcpd pool VLAN{{ vlan }}
+      network {{ src_ip }} {{ src_mask }}
+      range {{ from }} {{ until }}
+      default-router {{ gw }}
+      dns-server {{ dns }}
+      exit
+      ip dhcpd enable
+    remove: |
+      no ip dhcpd pool VLAN{{ vlan }}
+      {% if last %}
+      no ip dhcpd enable
+      {% endif %}
+    each: ['^ip dhcpd pool VLAN(?P<vlan>\d+)$']
+    also: ['^ip dhcpd enable$']
+    may: ['^ip dhcpd pool VLAN<<vlan>> > dns-server (?P<dns>\S+)']
+  relay:
+    add: |
+      interface VLAN{{ vlan }}
+      ip helper-address {{ server }}
+      exit
+    remove: |
+      interface VLAN{{ vlan }}
+      no ip helper-address {{ server }}
+      exit
+    each: ['^interface VLAN(?P<vlan>\d+) > ip helper-address (?P<server>\d\S+)$']
+  syslog:
+    add: |
+      logging on
+      logging {{ server }}
+    remove: |
+      no logging {{ server }}
+    each: ['^logging (?P<server>\d+\.\S+)']

@@ -1,0 +1,10 @@
+{% set groups, absent = app_state.advanced.offered(p) %}
+<p>Switch'in ileri özellikleri. Eklediğiniz ayar önce değişiklik listesine girer, komutları görüp onaylamadan gönderilmez.</p>
+<div id="extra-form" aria-live="polite"></div>
+{% if st.svis|length > 1 and p.extras.get('routing') and not st.extras.get('routing') %}<p class="caution">Birden çok VLAN'da IP adresi var ama yönlendirme kapalı. VLAN'lar arası geçiş için "VLAN'lar arası yönlendirme"yi açın.</p>{% endif %}
+{% for title, text, items in groups %}<h2 class="extra-head">{{ title }}</h2><p class="quiet">{{ text }}</p>
+<ul class="guards extras">{% for a in items %}{% set now = st.extras.get(a.id, []) %}<li><div><h3>{{ a.title }}{% if now %} <span class="badge connected">{{ 'Açık' if not a.key else now|length ~ ' kayıt' }}</span>{% endif %}</h3><p>{{ a.what }}</p>
+  {% if now %}<table class="list compact"><tbody>{% for x in now %}<tr><td>{{ app_state.extra_text(a.id, x) }}</td><td class="row-actions">{% if not d.pending and not (a.id == 'svi' and now|length < 2) %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/ek/sil" hx-vals='{{ dict(x, ne=a.id)|tojson }}' hx-target="#changes" aria-label="Kaldır: {{ app_state.extra_text(a.id, x) }}" {% if a.off_warn %}title="{{ a.off_warn }}"{% endif %}>Kaldır</button>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}</div>
+  <div class="actions">{% if not d.pending and (a.key or a.fields or not now) %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/ek?ne={{ a.id }}" hx-target="#extra-form" aria-label="{{ a.title }}">{{ 'Değiştir' if now and not a.key else 'Ekle' if a.key else 'Aç' if not a.fields else 'Ayarla' }}</button>{% endif %}</div></li>{% endfor %}</ul>{% endfor %}
+{% if app_state.advanced.auto_routing(p) %}<p class="quiet">Bu markada VLAN'lar arası yönlendirme ayrı bir ayar değildir. Switch L3 destekliyorsa IP verdiğiniz VLAN'lar arasında kendiliğinden çalışır.</p>{% endif %}
+{% if absent %}<p class="quiet">Bu modelde programdan ayarlanamayanlar: {{ absent|join(', ') }}.</p>{% endif %}

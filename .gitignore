@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv*/
+venv/
+
+# Paketleme çıktısı
+build/
+dist/
+*.zip
+
+# Kullanıcı verisi ve gizli bilgi
+.env*
+*.key
+*.pem
+*.pfx
+*.db
+*.log

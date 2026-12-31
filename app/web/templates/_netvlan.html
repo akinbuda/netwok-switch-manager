@@ -1,0 +1,12 @@
+{% if errors %}<div class="notice bad" role="alert"><strong>Hazırlanmadı</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if draft and draft.running %}<div hx-get="/toplu/ag-vlan" hx-trigger="load delay:700ms" hx-target="#netvlan"><p class="live" role="status">Switch'ler arası hatlar bulunuyor: {{ draft.done }} / {{ draft.total }}</p></div>
+{% elif draft and draft.error %}<div class="notice bad" role="alert">{{ draft.error }}</div>
+{% elif draft and draft.plan %}<form class="block" hx-post="/toplu/ag-vlan/uygula" hx-target="#netvlan" autocomplete="off">
+  <h2>VLAN {{ draft.vlan }}{% if draft.name %} ({{ draft.name }}){% endif %} planı</h2>
+  <p>VLAN bu switch'lere eklenir ve yazan portlardan etiketli geçer. Portları düzeltebilir, modem veya sunucuya giden portu da ekleyebilirsiniz.</p>
+  {% for n in draft.plan.notes %}<p class="caution">{{ n }}</p>{% endfor %}
+  <div class="scroll"><table class="list compact"><thead><tr><th><span class="vh">Seç</span></th><th>Switch</th><th>Etiketli geçeceği portlar</th></tr></thead><tbody>
+  {% for s in draft.plan.steps %}<tr><td><input type="checkbox" name="device" value="{{ s.device_id }}" checked aria-label="{{ s.name }}"></td><td>{{ s.name }}{% if s.added %}<span class="sub">Seçmediniz, yol üzerinde</span>{% endif %}</td><td><input name="p_{{ s.device_id }}" class="mono" value="{{ s.ports|join(', ') }}" placeholder="Yok" aria-label="{{ s.name }} portları"></td></tr>{% endfor %}</tbody></table></div>
+  <div class="actions"><button class="btn primary">Önizlemeyi hazırla</button></div>
+  <p class="quiet">Hiçbir şey hemen gönderilmez. Sonraki sayfada komutları görür, önce tek switch'te denersiniz.</p>
+</form>{% endif %}

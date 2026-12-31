@@ -1,0 +1,5 @@
+{% if error %}<div class="notice bad" role="alert">{{ error }}</div>
+{% elif job and job.stage == 'running' %}<div hx-get="/rapor/durum" hx-trigger="load delay:1s" hx-target="#report"><p class="live" role="status">Switch'ler okunuyor: {{ job.done }} / {{ job.total }}</p><progress max="{{ job.total or 1 }}" value="{{ job.done }}"></progress></div>
+{% elif job and job.stage == 'done' %}<div class="result saved"><h2>{{ job.title }} hazır</h2>{% if job.missing %}<p class="caution">Okunamadığı için ayrıntısı eksik: {{ job.missing|join(', ') }}</p>{% endif %}
+<p class="actions"><a class="btn primary" href="/rapor/indir.pdf" download>PDF indir</a><a class="btn" href="/rapor/indir.xlsx" download>Excel indir</a></p></div>
+{% elif job %}<div class="notice bad" role="alert">Rapor hazırlanamadı. Ayrıntısı Kayıtlar sayfasında.</div>{% endif %}

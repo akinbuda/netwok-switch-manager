@@ -1,0 +1,355 @@
+id: dlink
+vendor: D-Link
+label: D-Link, diğer modeller (klasik CLI)
+note: 'Listede kendi adı olmayan, "config vlan ..." komutlarını kullanan modeller. Web arayüzlü Smart modeller için Smart seçeneklerinden birini seçin.'
+verified: simulator
+driver: dlink
+netmiko_type: dlink_ds
+factory_login: 'Eski modellerde kullanıcı adı ve şifre boştur. Yenilerde admin / admin olabilir.'
+session:
+  logout: logout
+  teardown: [enable clipaging]
+  prompt: '^[^\s#]+:[^\s#]*#$'
+  more: '(?:CTRL\+C\s+)?ESC\s+q\s+Quit.*'
+detect: { command: show switch, regex: 'Device Type\s*:.*(?:DES|DGS|DXS)|D-Link' }
+facts:
+  commands: [show switch]
+  hostname: 'System Name\s*:[ \t]*(\S*)'
+  model: 'Device Type\s*:\s*(\S+)'
+  version: 'Firmware Version\s*:\s*(?:Build\s+)?(\S+)'
+  serial: 'Serial Number\s*:[ \t]*(\S*)'
+  mac: '^\s*MAC Address\s*:\s*(\S+)'
+options:
+  save_cmd:
+    label: Kalıcı kaydetme komutu
+    default: save
+    choices:
+      save: { label: save }
+      save_all: { label: save all }
+      save_config: { label: save config }
+  vlan_ref:
+    label: VLAN'ı belirtme biçimi
+    help: Eski sürümler VLAN'ı adıyla, yeniler numarasıyla da kabul eder.
+    default: name
+    choices:
+      name: { label: 'config vlan OFIS add untagged 5' }
+      vlanid: { label: 'config vlan vlanid 10 add untagged 5' }
+  pvid_cmd:
+    label: PVID ayarı
+    help: Çoğu sürüm PVID'yi etiketsiz VLAN'a göre kendisi ayarlar. Ayarlamıyorsa komutu buradan seçin.
+    default: auto
+    choices:
+      auto: { label: Otomatik (komut gönderme) }
+      gvrp: { label: 'config gvrp 5 pvid 10' }
+      port_vlan: { label: 'config port_vlan 5 pvid 10' }
+  config_cmd:
+    label: Yapılandırmayı gösterme komutu
+    default: current_config
+    choices:
+      current_config: { label: show config current_config }
+      effective: { label: show config effective }
+presets:
+  - label: DGS-3120 / 3420 / 3620
+    model: '^DGS-3(?:120|420|620)'
+    options: { save_cmd: save_all, vlan_ref: vlanid }
+answers:
+  - { expect: '\(y/n\)\s*\??', send: y }
+  - { expect: 'new password(?: again for confirmation)?\s*:', send: '{{ password }}' }
+errors:
+  - '^\s*Fail\b'
+  - 'Next possible completions|Available commands|Invalid|Ambiguous|Incomplete'
+commands:
+  port_security: |
+    {% if enabled %}
+    config port_security ports {{ port }} admin_state enable max_learning_addr {{ max }} lock_address_mode permanent
+    {% else %}
+    config port_security ports {{ port }} admin_state disable
+    {% endif %}
+  dhcp_guard: |
+    config filter dhcp_server ports all state disable
+    {% if enabled %}
+    {% for p in untrusted %}
+    config filter dhcp_server ports {{ p }} state enable
+    {% endfor %}
+    {% endif %}
+  lag_create: |
+    create link_aggregation group_id {{ group }} type lacp
+    config link_aggregation group_id {{ group }} master_port {{ ports[0].name }} ports {{ port_list }} state enable
+    config lacp_port {{ port_list }} mode active
+  lag_delete: delete link_aggregation group_id {{ group }}
+  user_delete: delete account {{ username }}
+  snmp_add: |
+    create snmp community {{ community }} view CommunityView read_only
+    enable snmp
+  snmp_delete: delete snmp community {{ community }}
+  hostname: config snmp system_name {{ name }}
+  vlan_create: create vlan {{ name }} tag {{ vlan }}
+  vlan_delete: delete vlan {{ vref(vlan) }}
+  # Port aynı anda iki VLAN'da etiketsiz olamaz: önce eskisinden çıkar, sonra ekle.
+  port_access: |
+    {% for v in cur.tagged %}
+    config vlan {{ vref(v) }} delete {{ port }}
+    {% endfor %}
+    {% if cur.pvid != vlan %}
+    {% if cur.pvid %}
+    config vlan {{ vref(cur.pvid) }} delete {{ port }}
+    {% endif %}
+    config vlan {{ vref(vlan) }} add untagged {{ port }}
+    {% endif %}
+    {% if opt.pvid_cmd == 'gvrp' %}
+    config gvrp {{ port }} pvid {{ vlan }}
+    {% elif opt.pvid_cmd == 'port_vlan' %}
+    config port_vlan {{ port }} pvid {{ vlan }}
+    {% endif %}
+  port_trunk: |
+    {% for v in cur.tagged if v not in tagged %}
+    config vlan {{ vref(v) }} delete {{ port }}
+    {% endfor %}
+    {% if cur.pvid != native %}
+    {% if cur.pvid %}
+    config vlan {{ vref(cur.pvid) }} delete {{ port }}
+    {% endif %}
+    config vlan {{ vref(native) }} add untagged {{ port }}
+    {% endif %}
+    {% for v in tagged if v not in cur.tagged %}
+    config vlan {{ vref(v) }} add tagged {{ port }}
+    {% endfor %}
+    {% if opt.pvid_cmd == 'gvrp' %}
+    config gvrp {{ port }} pvid {{ native }}
+    {% elif opt.pvid_cmd == 'port_vlan' %}
+    config port_vlan {{ port }} pvid {{ native }}
+    {% endif %}
+  port_description: config ports {{ port }} {{ 'description ' ~ text if text else 'clear_description' }}
+  port_admin: config ports {{ port }} state {{ 'enable' if enabled else 'disable' }}
+  port_poe: config poe ports {{ port }} state {{ 'enable' if enabled else 'disable' }}
+  port_speed: config ports {{ port }} speed {{ speed | replace('-', '_') }}
+  ntp: |
+    config sntp primary {{ server }}
+    enable sntp
+  user: create account admin {{ username }}
+  ssh: |
+    config ssh user {{ username }} authmode password
+    enable ssh
+  mgmt_dhcp: config ipif System dhcp
+  mgmt_ip: |
+    {% if not same_ip %}
+    config ipif System ipaddress {{ ip }}/{{ prefix }}{% if vlan not in state.svis %} vlan {{ state.vlans[vlan].name }}{% endif %}
+
+    {% endif %}
+# Ağ geçidi, cihaz yeni alt ağa geçmeden kabul edilmez.
+mgmt_finish: |
+  {% if gateway and gateway != old_gateway %}
+  {% if old_gateway %}
+  delete iproute default
+  {% endif %}
+  create iproute default {{ gateway }} 1
+  {% endif %}
+save:
+  command: "{{ {'save': 'save', 'save_all': 'save all', 'save_config': 'save config'}[opt.save_cmd] }}"
+  answers:
+    - { expect: '\(y/n\)\s*\??', send: y }
+  success: 'Done|Success'
+diag:
+  arp: 'show arpentry'
+  macs:
+    command: show fdb
+    row: '^\s*(?P<vlan>\d+)\s+\S+\s+(?P<mac>(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2})\s+(?P<port>\S+)\s+\w+'
+  lldp:
+    command: show lldp remote_ports {{ ports }} mode detailed
+    split: '^Port ID\s*:\s*(?P<port>\d+(?::\d+)?)\s*$'
+    fields:
+      chassis: '^\s*Chassis ID\s*:\s*(.+)$'
+      remote_port: '^[ \t]+Port ID\s*:\s*(.+)$'
+      name: '^\s*System Name\s*:[ \t]*(.+)$'
+      model: '^\s*System Description\s*:[ \t]*(.+)$'
+      ip: '^\s*Address\s*:\s*(\d+\.\d+\.\d+\.\d+)'
+  errors:
+    command: show error ports {{ ports }}
+    split: '^\s*Port (?:Number|number)\s*:\s*(?P<port>\d+(?::\d+)?)'
+    fields:
+      crc: '^\s*CRC Error\s+(\d+)'
+      drops: '^\s*Drop Pkts\s+(\d+)'
+  traffic:
+    command: show packet ports {{ ports }}
+    split: '^\s*Port (?:Number|number)\s*:\s*(?P<port>\d+(?::\d+)?)'
+    fields: { rx: 'RX Bytes\s+(\d+)', tx: 'TX Bytes\s+(\d+)' }
+loop:
+  guard:
+    command: ['show loopdetect ports {{ ports }}', 'show loopdetect ports all']
+    row: '^\s*(?P<port>\d+(?::\d+)?)\s+(?:Enabled|Disabled)\s+(?P<status>.+)$'
+  guard_hit: 'loop'
+  stp:
+    command: show stp ports {{ ports }}
+    split: '^\s*Port Index\s*:\s*(?P<port>\d+(?::\d+)?)'
+    fields:
+      role: '^\s*\d+\s+\S+\s+\d+\s+\d+\s+\S+\s+(Backup|Alternate|Designated|Root|Master)'
+      status: '^\s*\d+\s+\S+\s+\d+\s+\d+\s+(Forwarding|Discarding|Learning|Blocking)'
+  counters:
+    command: show packet ports {{ ports }}
+    split: '^\s*Port (?:Number|number)\s*:\s*(?P<port>\d+(?::\d+)?)'
+    fields:
+      bcast: 'Broadcast RX\s+(\d+)'
+  log: show log
+  clear_log: clear log
+strip:
+  - { title: port güvenliği, match: '^config port_security ports (?P<ports>\S+) .*admin_state enable.*$', undo: 'config port_security ports {{ ports }} admin_state disable', scope: global }
+factory:
+  commands: [reset system]
+  answers:
+    - { expect: '\(y/n\)\s*\??', send: y }
+  note: IP adresi 10.90.90.90 olur.
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - { id: stp, on_line: '^enable stp', off_line: '^disable stp', enable: enable stp, disable: disable stp }
+  - id: loop_guard
+    on_line: '^enable loopdetect'
+    enable: |
+      enable loopdetect
+      config loopdetect ports all state enable
+    disable: disable loopdetect
+  - { id: lldp, on_line: '^enable lldp', enable: enable lldp, disable: disable lldp }
+poe:
+  tables:
+    - command: 'show poe ports {{ ports }}'
+      split: '^\s*(?P<port>\d+(?::\d+)?)\s+(?P<admin>Enabled|Disabled)\s+(?P<priority>Low|High|Critical)\s+(?P<limit_mw>\d+)'
+      fields:
+        cls: '^\s+(\d)\s+\d+\s+\d+\s+\d+'
+        mw: '^\s+\d\s+(\d+)\s+\d+\s+\d+'
+        status: '^\s+((?:ON|OFF)\s*:.*)$'
+# Firmware. Komutlar üretici belgelerindeki yazıma göredir, gerçek cihazda doğrulanmadı.
+firmware:
+  ext: [.had, .hex, .bin]
+  slots: { command: show firmware information, running: '^\s*\*(\d)\b', names: ["1", "2"], optional: true }
+  upload: "download firmware_fromTFTP {{ server }} {{ file ~ ' image_id ' ~ slot if slot else 'src_file ' ~ file ~ ' dest_file ' ~ file }}"
+  verify: "{{ 'show firmware information' if slot else 'dir' }}"
+  verified: "{{ '^\\\\s*' ~ slot ~ '\\\\b.*' ~ re_version if slot else re_file }}"
+  activate: ["config firmware {{ 'image_id ' ~ slot if slot else 'image ' ~ file }} boot_up"]
+  reboot: reboot
+  answers:
+    - { expect: '\(y/n\)\s*\??', send: y }
+  keeps: Yeni sürüm ayrı bir alana yazılır, şu an çalışan sürüm switch'te kalır.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'Grup {}', vlan_on: members }
+accounts: { users: '^create account \S+ (\S+)', snmp: '^create snmp community (?P<name>\S+).*$' }
+reboot: { command: reboot, answers: [{ expect: '\(y/n\)\s*\??', send: y }] }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_line: '^config port_security ports (?P<ports>\S+) .*admin_state enable .*max_learning_addr (?P<max>\d+)', dhcp_on: '^config filter dhcp_server ports \S+ state enable', trust_line: '^config filter dhcp_server ports (?P<ports>\S+) state enable', blocked: true }
+cable:
+  start: ['cable_diag ports {{ port }}']
+  row: 'Pair\s?(?P<pair>\d)\s+(?P<status>\S+)\s+at\s+(?P<length>\d+)\s*M|^\s*\S+\s+\S+\s+Link \S+\s+(?P<status2>OK|No Cable|\S+)\s+(?P<length2>\d+|-)\s*$'
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  isolate:
+    add: |
+      config traffic_segmentation {{ port }} forward_list {{ uplink }}
+    remove: |
+      config traffic_segmentation {{ port }} forward_list all
+    each: ['^config traffic_segmentation (?P<ports>\S+) forward_list (?!all|null)(?P<uplink>[\d:]+)$']
+  mirror:
+    add: |
+      {% if old %}
+      config mirror port {{ old.dest }} delete source ports {{ old.source }} both
+      {% endif %}
+      config mirror port {{ dest }} add source ports {{ source }} both
+      enable mirror
+    remove: |
+      config mirror port {{ dest }} delete source ports {{ source }} both
+      disable mirror
+    each: ['^config mirror port (?P<dest>\S+) add source ports (?P<source>\S+) both']
+    also: ['^enable mirror']
+  rate:
+    add: |
+      config bandwidth_control {{ port }} rx_rate {{ kbps }} tx_rate {{ kbps }}
+    remove: |
+      config bandwidth_control {{ port }} rx_rate no_limit tx_rate no_limit
+    each: ['^config bandwidth_control (?P<ports>\S+) rx_rate (?P<kbps>\d+) tx_rate \d+']
+  priority:
+    add: |
+      config 802.1p default_priority {{ port }} {{ level }}
+    remove: |
+      config 802.1p default_priority {{ port }} 0
+    each: ['^config 802\.1p default_priority (?P<ports>\S+) (?P<level>[1-7])$']
+  root:
+    add: |
+      config stp priority {{ priority }} instance_id 0
+    remove: |
+      config stp priority 32768 instance_id 0
+    each: ['^config stp priority (?!32768 )(?P<priority>\d+) instance_id 0']
+  edge:
+    add: |
+      config stp ports {{ port }} edge true
+      enable bpdu_protection
+      config bpdu_protection ports {{ port }} state enable mode shutdown
+    remove: |
+      config stp ports {{ port }} edge auto
+      config bpdu_protection ports {{ port }} state disable
+    each: ['^config bpdu_protection ports (?P<ports>\S+) state enable']
+  svi:
+    add: |
+      create ipif vlan{{ vlan }} {{ address }} {{ state.vlans[vlan|int].name }} state enable
+    remove: |
+      delete ipif vlan{{ vlan }}
+  route:
+    add: |
+      {% if old %}
+      delete iproute {{ net }} {{ old.via }}
+      {% endif %}
+      create iproute {{ net }} {{ via }} 1
+    remove: |
+      delete iproute {{ net }} {{ via }}
+    each: ['^create iproute (?!default|0\.0\.0\.0)(?P<net>\S+/\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      {% if old %}
+      delete dhcp pool VLAN{{ vlan }}
+      {% endif %}
+      create dhcp pool VLAN{{ vlan }}
+      config dhcp pool network_addr VLAN{{ vlan }} {{ src_ip }}/{{ src_len }}
+      config dhcp pool default_router VLAN{{ vlan }} {{ gw }}
+      config dhcp pool dns_server VLAN{{ vlan }} {{ dns }}
+      {% for a, b in skips %}
+      delete dhcp excluded_address begin_address {{ a }} end_address {{ b }}
+      {% endfor %}
+      {% for a, b in spans %}
+      create dhcp excluded_address begin_address {{ a }} end_address {{ b }}
+      {% endfor %}
+      enable dhcp_server
+    remove: |
+      delete dhcp pool VLAN{{ vlan }}
+      {% for a, b in skips %}
+      delete dhcp excluded_address begin_address {{ a }} end_address {{ b }}
+      {% endfor %}
+      {% if last %}
+      disable dhcp_server
+      {% endif %}
+    each: ['^create dhcp pool VLAN(?P<vlan>\d+)$']
+    also: ['^enable dhcp_server']
+    may: ['^config dhcp pool dns_server VLAN<<vlan>> (?P<dns>\S+)']
+  relay:
+    add: |
+      enable dhcp_relay
+      config dhcp_relay add vlanid {{ vlan }} {{ server }}
+    remove: |
+      config dhcp_relay delete vlanid {{ vlan }} {{ server }}
+    each: ['^config dhcp_relay add vlanid (?P<vlan>\d+) (?P<server>\S+)']
+  radius:
+    add: |
+      config radius add {{ slot }} {{ server }} key {{ secret }} default
+      config 802.1x auth_protocol radius_eap
+    remove: |
+      config radius delete {{ slot }}
+    each: ['^config radius add (?P<slot>\d) (?P<server>\d\S+)']
+  dot1x:
+    add: |
+      config 802.1x capability ports {{ port }} authenticator
+      enable 802.1x
+    remove: |
+      config 802.1x capability ports {{ port }} none
+    each: ['^config 802\.1x capability ports (?P<ports>\S+) authenticator']
+  syslog:
+    add: |
+      create syslog host {{ slot }} ipaddress {{ server }} severity informational state enable
+      enable syslog
+    remove: |
+      delete syslog host {{ slot }}
+    each: ['^create syslog host (?P<slot>\d) ipaddress (?P<server>\S+)']

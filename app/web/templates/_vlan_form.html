@@ -1,0 +1,16 @@
+{% from "_macros.html" import tip %}
+<form class="form manage" hx-post="/cihaz/{{ d.id }}/vlan" hx-target="#changes" autocomplete="off">
+  <h2>{{ 'VLAN ' ~ v.id ~ ' düzenle' if v else 'Yeni VLAN' }}</h2>
+  {% if v %}<input type="hidden" name="vlan" value="{{ v.id }}">{% else %}<input type="hidden" name="yeni" value="1">{% endif %}
+  {% if not v or v.id != 1 and rename %}<div class="pair">
+    {% if not v %}<label class="narrow">Numara<input name="vlan" type="number" min="2" max="4094" required value="{{ suggest }}"></label>{% endif %}
+    <label>Ad {{ tip('Harf, rakam, - ve _ kullanın. Boşluk ve Türkçe karakter olmaz.') }}<input name="name" maxlength="32" pattern="[A-Za-z0-9_\-]+" value="{{ v.name if v else '' }}" placeholder="KAMERA"></label></div>
+  {% elif v.id != 1 %}<p class="quiet">Bu marka VLAN adını değiştirmeyi desteklemiyor: {{ v.name }}</p>{% endif %}
+  <fieldset><legend>Portlar</legend>
+    <p class="quiet">Porta tıkladıkça değişir. <b class="mem u">Etiketsiz</b> bilgisayar, kamera gibi cihazlar için. <b class="mem t">Etiketli</b> başka switch veya router'a giden port için.</p>
+    <div class="members">{% for n, r in roles.items() %}{% set locked = st.find(n).special %}<button type="button" class="mem {{ r }}" {% if locked %}disabled title="Port grubu üyesi, buradan değiştirilemez"{% else %}data-member{% if v and v.id == 1 and r == 'u' %} data-keep{% endif %}{% endif %} aria-label="{{ n }}: {{ {'u': 'etiketsiz', 't': 'etiketli'}.get(r, 'üye değil') }}">{{ n }}{% if not locked %}<input type="hidden" name="uye" value="{{ n }}|{{ r }}">{% endif %}</button>{% endfor %}</div>
+    {% if v and v.id == 1 %}<p class="quiet">Etiketsiz bir portu VLAN 1'den çıkarmak için o portu diğer VLAN'a ekleyin.</p>{% else %}<p class="quiet">Çıkarılan etiketsiz portlar VLAN 1'e döner. Bir port tek VLAN'da etiketsiz olabilir.</p>{% endif %}
+  </fieldset>
+  <div class="actions"><button class="btn primary">Listeye ekle</button><button type="button" class="btn" data-close="vlan-form">Vazgeç</button></div>
+  <p class="quiet">Hemen gönderilmez. Komutları görüp onayladıktan sonra uygulanır.</p>
+</form>

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip, problem, steps %}
+{% block title %}{{ d.name }} kurulumu · Switch Aracı{% endblock %}
+{% block main %}
+<a class="back" href="/cihaz/{{ d.id }}">{{ d.name }}</a>
+<h1>Temel kurulum</h1>
+{{ steps(3) }}
+<p class="meta"><span>{{ p.label if p else '' }}</span>{% if d.model %}<span>{{ d.model }}</span>{% endif %}<span class="mono">{{ d.address }}</span></p>
+{% if not st %}{{ problem(live.error, d) }}
+{% else %}
+<div id="wizard">
+<form class="form" hx-post="/kurulum/{{ d.id }}/onizle" hx-target="#setup-plan" hx-disabled-elt="find .primary" autocomplete="off">
+  <fieldset class="choices"><legend>Bu switch nasıl kullanılacak?</legend>
+    <label class="choice"><input type="radio" name="mode" value="ip" checked> Yönetim IP'si ver<span>Uzaktan bağlanıp ayar değiştirebilir, arızaya bakabilirsiniz.</span></label>
+    <label class="choice"><input type="radio" name="mode" value="noip"> {{ "IP verme" if d.serial else "IP adresine dokunma" }}<span>{{ "Yalnızca aşağıdaki ayarlar yapılır. Sonraki değişiklikler için yine konsol kablosu gerekir." if d.serial else "Yalnızca aşağıdaki ayarlar yapılır. Switch şu anki adresini ve adres alma biçimini korur." }}</span></label>
+    <label class="choice"><input type="radio" name="mode" value="flat"> Düz switch yap (aptal mod)<span>VLAN'lar silinir, bütün portlar aynı ağda çalışır. Takılan her cihaz doğrudan haberleşir.</span></label>
+  </fieldset>
+  <div data-flat class="group" hidden>{% include "_flat_choices.html" %}</div>
+  <div data-setup class="group">
+  <label>Cihaz adı {{ tip('Yalnızca İngilizce harf, rakam ve tire kullanın.') }}<input name="name" maxlength="30" placeholder="{{ st.facts.hostname or 'KAT1-SW' }}"></label>
+  <fieldset data-ip><legend>Kalıcı IP adresi</legend>
+    <div class="pair">
+      <label>IP adresi<input name="ip" class="mono" required placeholder="192.168.1.10"></label>
+      <label class="narrow">Maske {{ tip('24 = 255.255.255.0. Çoğu ağda 24 kullanılır.') }}<input name="prefix" type="number" min="8" max="30" value="24" required class="mono"></label>
+    </div>
+    <div class="pair">
+      <label>Ağ geçidi {{ tip('Genellikle modem veya router adresidir. Bilmiyorsanız boş bırakın.') }}<input name="gateway" class="mono" placeholder="192.168.1.1"></label>
+      <label class="narrow">VLAN {{ tip('Bilmiyorsanız 1 kalsın.') }}<input name="vlan" type="number" min="1" max="4094" value="1" required class="mono"></label>
+    </div>
+    {% if not d.serial %}<label class="check"><input type="checkbox" name="join" value="1" checked> Yeni adresi doğrulamak için bilgisayarıma geçici adres ver {{ tip('Yeni IP başka bir ağdaysa bilgisayarınız oraya ulaşamaz. Geçici adres sonradan kaldırılır. Bilgisayarınız zaten o ağdaysa işareti kaldırın.') }}</label>{% endif %}
+  </fieldset>
+  <fieldset><legend>Yönetici hesabı{% if must_user %}<span data-noip hidden> (önerilir)</span>{% else %} (isteğe bağlı){% endif %}</legend>
+    <label>Kullanıcı adı<input name="username" maxlength="15" {% if must_user %}data-ip-required required{% endif %}></label>
+    <div class="pair">
+      <label>Yeni şifre {{ tip('8-15 karakter. Bu şifre Windows şifre kasasında saklanır.') }}<input name="password" type="password" autocomplete="new-password" {% if must_user %}data-ip-required required{% endif %}></label>
+      <label>Yeni şifre (tekrar)<input name="password2" type="password" autocomplete="new-password" {% if must_user %}data-ip-required required{% endif %}></label>
+    </div>
+    <label class="check" {% if d.serial %}data-ip{% endif %}><input type="checkbox" name="ssh" value="1" checked> SSH erişimini aç {{ tip('Şifreli uzaktan yönetim. Önerilir.') }}</label>
+  </fieldset>
+  {% if p and 'ntp' in p.commands %}<label>Saat sunucusu (NTP) {{ tip('Log saatlerinin doğru olması için. Boş bırakabilirsiniz.') }}<input name="ntp" class="mono" placeholder="192.168.1.1"></label>{% endif %}
+  </div>
+  <button class="btn primary"><span class="idle">Önizle</span><span class="busy">Hazırlanıyor…</span></button>
+</form>
+<div id="setup-plan" aria-live="polite"></div>
+</div>
+{% endif %}
+{% endblock %}

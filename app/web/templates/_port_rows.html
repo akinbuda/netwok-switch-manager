@@ -1,0 +1,7 @@
+{% for port in st.ports.values() %}<tr data-port="{{ port.name }}">
+      {% if not p.read_only %}<td><input type="checkbox" name="sec" value="{{ port.name }}" aria-label="Port {{ port.name }} seç"></td>{% endif %}
+      <td class="mono">{{ port.name }}{% if port.combo %} <span class="soft">{{ {'S': 'SFP', 'T': 'RJ45'}.get(port.media, 'RJ45 / SFP') }}</span>{% endif %}</td>
+      <td><i class="dot {{ 'ok' if port.link and port.enabled }}"></i>{{ 'Kapatılmış' if not port.enabled else 'Bilinmiyor' if port.link is none else 'Var' if port.link else 'Yok' }}</td>
+      <td>{{ {'access':'Access','trunk':'Trunk','hybrid':'Varsayılan (hybrid)'}[port.mode.value] }}{% if port.special %}<span class="sub">{{ port.special }}</span>{% endif %}</td>
+      <td>{{ port.pvid if port.pvid else '' }}{% if port.pvid in st.vlans and st.vlans[port.pvid].name %} <span class="soft">{{ st.vlans[port.pvid].name }}</span>{% endif %}</td>
+      <td>{{ port.tagged|join(', ') }}</td>{% if st.poe %}{% set e = st.poe.get(port.name) %}<td>{% if e %}<span class="poe {{ e.status }}">{{ ('%.1f'|format(e.watts)|replace('.', ',') ~ ' W') if e.status == 'delivering' and e.watts is not none else {'delivering': 'Veriyor', 'searching': 'Boşta', 'off': 'Kapalı', 'fault': 'Sorun'}.get(e.status, '') }}</span>{% endif %}</td>{% endif %}<td>{{ port.description }}</td></tr>{% endfor %}

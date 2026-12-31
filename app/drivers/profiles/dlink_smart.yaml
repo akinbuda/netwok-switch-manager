@@ -1,0 +1,57 @@
+id: dlink_smart
+vendor: D-Link
+label: D-Link DGS-1210 Smart (web arayüzlü, A-F sürümleri)
+note: 'SNMP ile yönetilir. Önce switch''in web arayüzünde SNMP''yi açın ve yazma yetkili (Read Write) bir topluluk adı ekleyin. Yönetim IP''si ve kullanıcılar web arayüzünden değiştirilir. Etikette /ME ya da H/W R1, R2 yazıyorsa onların seçeneğini kullanın.'
+verified: simulator
+driver: dlink_smart
+netmiko_type: none
+protocols: [snmp]
+factory_login: 'Web arayüzü: http://10.90.90.90, şifre admin.'
+session: { prompt: '^$' }
+detect: { command: show system, regex: '^Vendor: D-Link' }
+facts:
+  commands: [show system]
+  hostname: '^System Name: (\S+)'
+  model: '^Device Type: (.+)$'
+  version: '^Firmware Version: (\S+)'
+  serial: '^Serial Number: (\S+)'
+  mac: '^MAC Address: (\S+)'
+errors: ['^Fail\b']
+commands:
+  hostname: hostname {{ name }}
+  vlan_create: vlan {{ vlan }} name {{ name }}
+  vlan_delete: no vlan {{ vlan }}
+  port_access: port {{ port }} access vlan {{ vlan }}
+  port_trunk: "port {{ port }} {{ 'trunk native ' ~ native ~ ' tagged ' ~ (tagged | dash) if tagged else 'access vlan ' ~ native }}"
+  port_description: port {{ port }} description {{ text }}
+  port_admin: port {{ port }} {{ 'enable' if enabled else 'disable' }}
+  port_poe: port {{ port }} poe {{ 'enable' if enabled else 'disable' }}
+  port_speed: port {{ port }} speed {{ speed }}
+  dhcp_guard: dhcp_screening ports {{ untrusted | join(',') if enabled and untrusted else 'none' }}
+  lag_create: lag {{ group }} ports {{ port_list }}
+  lag_delete: lag {{ group }} ports none
+save: { command: save, success: Success }
+reboot: { command: reboot }
+diag:
+  macs: { command: show fdb, row: '^(?P<vlan>\S+) (?P<mac>\S+) (?P<port>\d+)$' }
+  lldp:
+    command: show lldp
+    split: '^Port (?P<port>\d+)$'
+    fields: { chassis: '^  Chassis:[ \t]*(.*)$', remote_port: '^  Remote port:[ \t]*(.*)$', name: '^  Name:[ \t]*(.*)$', model: '^  Model:[ \t]*(.*)$', ip: '^  Address: (\d\S+)' }
+  errors: { command: show errors, row: '^(?P<port>\d+) (?P<rx>\S+) (?P<crc>\S+) (?P<tx>\S+) (?P<drops>\S+)$' }
+  traffic: { command: show traffic, row: '^(?P<port>\d+) (?P<rx>\d+) (?P<tx>\d+)$' }
+loop:
+  guard: { command: show loopdetect, row: '^(?P<port>\d+) enabled (?P<status>\S+)$' }
+  guard_hit: loop
+  stp: { command: show stp, row: '^(?P<port>\d+) (?P<status>\S+) (?P<bridge>\S+)$' }
+  counters: { command: show broadcast, row: '^(?P<port>\d+) (?P<bcast>\d+)$' }
+poe:
+  tables:
+    - { command: show poe, row: '^(?P<port>\d+) (?P<admin>Enabled|Disabled) (?P<status>\S+) (?P<watt>[\d.]+) (?P<cls>\S+) (?P<priority>\S+)$' }
+features:
+  - { id: stp, on_line: '^stp enable', off_line: '^stp disable', default: unknown, enable: stp enable, disable: stp disable }
+  - { id: loop_guard, on_line: '^loopdetect enable', off_line: '^loopdetect disable', default: unknown, enable: loopdetect enable, disable: loopdetect disable }
+lag: { name: 'Grup {}', vlan_on: members }
+guard: { dhcp_on: '^dhcp_screening ports \d', trust_line: '^dhcp_screening ports (?P<ports>\d\S*)', blocked: true }
+cable: { start: ['cable test {{ port }}'], row: '^Pair (?P<pair>\d) (?P<status>\S+) (?P<length>\d+) m' }
+firmware_note: Bu modelin yazılımı web arayüzündeki Tools, Firmware Upgrade sayfasından güncellenir.

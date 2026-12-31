@@ -1,0 +1,21 @@
+{% macro badge(status, label) %}<span class="badge {{ status.value }}">{{ label }}</span>{% endmacro %}
+{% macro tip(text) %}<span class="tip" tabindex="0" role="note" aria-label="{{ text }}" data-tip="{{ text }}">?</span>{% endmacro %}
+{% macro storm_hint() %}<p>Kablo ve cihaz yerindeyse ağır bir loop (broadcast fırtınası) switch'i yanıt veremez hâle getirmiş olabilir. Son taktığınız kabloyu çıkarıp yeniden deneyin ya da konsol kablosuyla (COM) bağlanın.</p>{% endmacro %}
+{% macro problem(e, d) %}
+<div class="notice bad" role="alert">
+  <strong>{{ e.title }}</strong>
+  {% if e.detail and e.detail != e.title %}<p class="detail">{{ e.detail }}</p>{% endif %}
+  {% if e.hint %}<p>{{ e.hint }}</p>{% endif %}
+  {% if e.code in ("timeout", "stuck") and not d.serial and d.last_seen %}{{ storm_hint() }}{% endif %}
+  <p class="actions">
+    {% if e.code == 'hostkey' %}
+    <button class="btn" hx-post="/cihaz/{{ d.id }}/kimlik-kabul" hx-target="#device-body" hx-confirm="Cihazın değiştiğinden veya sıfırlandığından emin misiniz? Yeni kimlik kabul edilip şifreniz bu cihaza gönderilecek.">Yeni kimliği kabul et ve bağlan</button>
+    {% elif e.code in ('auth', 'timeout', 'vendor', 'privilege', 'sshalgo', 'stuck', 'serial', 'silent', 'baud') %}
+    <a class="btn" href="/cihaz/{{ d.id }}/duzenle">Cihaz bilgilerini düzenle</a>
+    {% endif %}
+  </p>
+</div>
+{% endmacro %}
+{% macro difftable(lines) %}<pre class="cli diff">{% for t, x in lines %}<span class="{{ t }}">{{ {'add': '+ ', 'del': '- ', 'gap': '…'}.get(t, '  ') }}{{ x }}</span>
+{% endfor %}</pre>{% endmacro %}
+{% macro steps(now, oob=false) %}<ol class="steps" id="steps" aria-label="Kurulum adımları" {% if oob %}hx-swap-oob="true"{% endif %}>{% for t in ['Bağlantı yolu', 'Bağlan', 'Bilgiler', 'Kontrol et', 'Sonuç'] %}<li {% if loop.index < now %}class="done"{% elif loop.index == now %}aria-current="step"{% endif %}>{{ t }}</li>{% endfor %}</ol>{% endmacro %}

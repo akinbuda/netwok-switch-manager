@@ -1,0 +1,32 @@
+{% from "_macros.html" import tip, storm_hint %}
+{% if diag_oob and st %}{% from "_plate.html" import hero %}{{ hero(d, st, p.vendor if p else "", loop_report, true) }}{% endif %}
+{% if diag_error %}<div class="notice bad" role="alert"><strong>{{ diag_error.title }}</strong>{% if diag_error.detail and diag_error.detail != diag_error.title %}<p class="detail">{{ diag_error.detail }}</p>{% endif %}{% if diag_error.hint %}<p>{{ diag_error.hint }}</p>{% endif %}{% if diag_error.code in ("timeout", "stuck") and not d.serial %}{{ storm_hint() }}{% endif %}</div>{% endif %}
+<p class="actions"><button class="btn primary" hx-post="/cihaz/{{ d.id }}/teshis" hx-target="#pane-diag" hx-disabled-elt="this"><span class="idle">{{ 'Yeniden oku' if diag else 'Teşhis yap ve loop ara' }}</span><span class="busy">Okunuyor ve portlar izleniyor, 10-20 saniye…</span></button>
+{% if diag %}<span class="quiet">{{ diag.read_at.strftime('%H:%M:%S') }}, {{ diag.source }}</span>{% endif %}</p>
+{% if log_note %}<div class="notice ok" role="status"><strong>{{ log_note }}</strong></div>{% endif %}
+{% include "_loop.html" %}
+{% if diag %}
+{% for n in diag.notes %}<p class="caution">{{ n }}</p>{% endfor %}
+{% if diag.neighbors is not none %}
+<h2>Komşu cihazlar {{ tip('LLDP veya CDP konuşan cihazlar kendini tanıtır. Görünmeyen komşuda bu özellik kapalı olabilir.') }}</h2>
+{% if diag.neighbors %}<div class="scroll"><table class="list compact"><thead><tr><th>Bu cihazdaki port</th><th>Komşu</th><th>Komşudaki port</th><th>Adres</th><th>Tanım</th><th>Protokol</th></tr></thead>
+<tbody>{% for n in diag.neighbors %}<tr><td class="mono">{{ n.port or 'Bildirilmedi' }}</td><td>{% if n.ip in hosts %}<a class="name" href="/cihaz/{{ hosts[n.ip].id }}">{{ n.name or hosts[n.ip].name }}</a>{% else %}{{ n.name }}{% endif %}</td><td class="mono">{{ n.remote_port }}</td>
+<td class="mono">{{ n.ip }}{% if n.ip and n.ip not in hosts %} <a href="/cihaz/yeni?{{ {'host': n.ip, 'name': n.name or n.ip}|urlencode }}">ekle</a>{% endif %}</td><td class="sub-cell">{{ n.model }}</td><td>{{ n.protocol }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="none">Komşu görünmüyor. Cihazda LLDP kapalı olabilir.</p>{% endif %}
+{% endif %}
+{% if diag.errors is not none %}
+<h2>Port hataları {{ tip('Sayaçlar cihaz açıldığından (veya sıfırlandığından) beri birikir. Artmaya devam ediyorsa kablo, konnektör veya hız/duplex uyumsuzluğuna bakın.') }}</h2>
+{% set bad = diag.errors|selectattr('total')|list %}
+{% if bad %}<table class="list compact fit"><thead><tr><th>Port</th><th>CRC</th><th>Gelen hata</th><th>Giden hata</th><th>Atılan</th></tr></thead>
+<tbody>{% for e in bad|sort(attribute='total', reverse=true) %}<tr><td class="mono">{{ e.port }}</td>{% for v in (e.crc, e.rx, e.tx, e.drops) %}<td>{{ v if v is not none else '-' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% else %}<p class="none">{{ diag.errors|length }} portun hiçbirinde hata yok.</p>{% endif %}
+{% endif %}
+{% if diag.macs is not none %}
+<h2>MAC tablosu ({{ diag.macs|length }})</h2>
+{% if diag.macs %}<details {% if diag.macs|length <= 30 %}open{% endif %}><summary>Tabloyu göster</summary><div class="scroll"><table class="list compact"><thead><tr><th>Port</th><th>MAC</th><th>VLAN</th></tr></thead>
+<tbody>{% for m in diag.macs[:1000] %}<tr><td class="mono">{{ m.port }}</td><td class="mono">{{ m.mac }}</td><td>{{ m.vlan or '' }}</td></tr>{% endfor %}</tbody></table></div>{% if diag.macs|length > 1000 %}<p class="quiet">İlk 1000 kayıt gösteriliyor. Belirli bir adres için Teşhis sayfasındaki aramayı kullanın.</p>{% endif %}</details>
+{% else %}<p class="none">Tablo boş.</p>{% endif %}
+{% endif %}
+{% else %}<p class="quiet">Loop olup olmadığına bakılır; komşu cihazlar, port hata sayaçları ve MAC tablosu okunur. Ayar değiştirilmez.</p>{% endif %}
+{% if simulation %}<div class="simbox"><strong>Simülasyonda deneyin</strong><p>Sahte switch'in iki boş portunu kabloyla birbirine bağlar.</p><div class="actions">
+{% for k, label in [('korumasiz', 'Loop oluştur (koruma kapalı)'), ('korumali', 'Loop oluştur (STP açık)'), ('', 'Kabloyu çıkar')] %}<button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/sim-loop" hx-vals='{"tur": "{{ k }}"}' hx-target="#pane-diag" hx-disabled-elt="this">{{ label }}</button>{% endfor %}</div></div>{% endif %}

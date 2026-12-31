@@ -1,0 +1,58 @@
+{% from "_macros.html" import difftable %}
+{% if errors %}<div class="notice bad" role="alert"><strong>Listeye eklenmedi</strong>{% for e in errors %}<p>{{ e }}</p>{% endfor %}{% if hint %}<p>{{ hint }}</p>{% endif %}</div>{% endif %}
+
+{% for n in notes or [] %}<p class="caution">{{ n }}</p>{% endfor %}
+{% if outcome %}
+<section class="result {{ outcome.kind }}" aria-live="polite">
+  <h2>{{ outcome.title }}</h2>
+  {% if outcome.text %}<p class="detail">{{ outcome.text }}</p>{% endif %}
+  {% if outcome.kind == 'unreachable' and outcome.error %}<p>Neden: {{ outcome.error.title }}{% if outcome.error.detail and outcome.error.detail != outcome.error.title %}. {{ outcome.error.detail }}{% endif %}</p>{% endif %}
+  {% if outcome.checks %}<ul class="checks">{% for text, r in outcome.checks %}<li class="{{ r }}"><span>{{ {'ok': 'Doğrulandı', 'sent': 'Kabul edildi', 'bad': 'Uygulanmadı'}[r] }}</span>{{ text }}</li>{% endfor %}</ul>
+  {% if outcome.checks|selectattr(1, 'equalto', 'sent')|list %}<p class="quiet">"Kabul edildi": cihaz komutu hatasız aldı, ancak sonuç otomatik okunamıyor. Aşağıdaki farktan kontrol edin.</p>{% endif %}{% endif %}
+  {% if outcome.diff %}<details {% if outcome.diff|length <= 24 %}open{% endif %}><summary>Yapılandırma farkı</summary>{{ difftable(outcome.diff) }}</details>{% endif %}
+  {% if outcome.backup %}<p class="quiet">Yedek: <a href="/cihaz/{{ d.id }}/yedek/{{ outcome.backup }}">{{ outcome.backup }}</a></p>{% endif %}
+</section>
+{% endif %}
+
+{% if d.pending and not d.pending.host %}
+<div class="notice warn"><strong>Switch adresini DHCP'den alacak, yeni adresi henüz bulunamadı</strong>
+  <p>Kalıcı kaydetme kapalı. Switch'i kapatıp açarsanız eski IP'sine döner.</p>
+  <p class="actions"><button class="btn primary" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">Yeniden ara</span><span class="busy">Aranıyor…</span></button>
+    <button class="btn" hx-post="/cihaz/{{ d.id }}/birak" hx-target="#device-body" hx-disabled-elt="this" hx-confirm="Cihazı kapatıp açtınız mı? Cihaz eski ayarlarıyla açıldıktan sonra devam edin.">Cihazı yeniden başlattım, eski adrese dön</button></p>
+  <form class="inline" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="find button"><label>Yeni adresi biliyorsanız<input name="ip" class="mono" required placeholder="192.168.1.57"></label><button class="btn">Bağlan</button></form>
+  <p class="quiet">Ağda DHCP sunucusu yoksa <a href="/ilk-kurulum">İlk kurulum</a> sayfasındaki "DHCP ile IP ver" ile adres verip buraya yazın.</p></div>
+{% elif d.pending %}
+<div class="notice warn"><strong>{{ d.pending.host }} adresi henüz doğrulanmadı</strong>
+  <p>Cihaza yeni IP adresi gönderildi ama o adresten bağlanılamadı. Kalıcı kaydetme kapalı.</p>
+  <p class="actions">
+    <button class="btn primary" hx-post="/cihaz/{{ d.id }}/tekrar" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">Yeni adresten tekrar dene</span><span class="busy">Deneniyor…</span></button>
+    <button class="btn" hx-post="/cihaz/{{ d.id }}/birak" hx-target="#device-body" hx-disabled-elt="this" hx-confirm="Cihazı kapatıp açtınız mı? Cihaz eski ayarlarıyla açıldıktan sonra devam edin.">Cihazı yeniden başlattım, eski adrese dön</button>
+  </p></div>
+{% elif d.unsaved and not draft %}
+<div class="notice warn"><strong>Değişiklikler kalıcı kaydedilmedi</strong>
+  <p>Ayarlar şu an çalışıyor. Cihaz yeniden başlarsa kaybolur. Her şey yolundaysa kaydedin.</p>
+  <p class="actions"><button class="btn primary" hx-post="/cihaz/{{ d.id }}/kaydet" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">Kalıcı kaydet</span><span class="busy">Kaydediliyor…</span></button></p></div>
+{% endif %}
+
+{% if draft %}
+<section class="draft">
+  <h2>Bekleyen değişiklikler ({{ draft|length }})</h2>
+  {% if plan %}
+  <ol>{% for text in plan.summary %}<li><span>{{ text }}</span> <button type="button" class="link" hx-post="/cihaz/{{ d.id }}/degisiklik/cikar" hx-vals='{"sira": "{{ loop.index0 }}"}' hx-target="#changes" aria-label="Çıkar: {{ text }}">Çıkar</button></li>{% endfor %}</ol>
+  {% for w in plan.warnings %}<p class="caution">{{ w }}</p>{% endfor %}
+  {% if plan.commands %}
+  <details><summary>Gönderilecek komutlar ({{ plan.commands|length + plan.finish|length }})</summary>
+    <pre class="cli">{{ plan.commands|map('mask')|join('\n') }}</pre>
+    {% if plan.finish %}<p>Yeni adresten bağlanınca:</p><pre class="cli">{{ plan.finish|join('\n') }}</pre>{% endif %}
+    <p>Siz onaylayınca kalıcı kayıt için: <code>{{ plan.save }}</code></p></details>
+  {% else %}<p>Cihaz zaten istenen durumda, gönderilecek komut yok.</p>{% endif %}
+  {% endif %}
+  <div class="actions">
+  <form hx-post="/cihaz/{{ d.id }}/uygula" hx-target="#device-body" hx-disabled-elt="find .primary" hx-confirm="Cihaza {{ draft|length }} değişiklik gönderilsin mi? Önce yedek alınır. Kalıcı kaydetme ayrıca sorulur.">
+    {% if plan and plan.commands %}<input type="hidden" name="onay" value="{{ plan.digest }}">
+    <button class="btn primary"><span class="idle">Yedekle ve uygula</span><span class="busy">Uygulanıyor ve doğrulanıyor, en çok 1-2 dakika…</span></button>{% endif %}
+  </form>
+  <button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/degisiklik/cikar" hx-target="#changes" hx-vals='{"sira": ""}'>Listeyi temizle</button>
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,8 @@
+{% if t %}
+{% set devices = devices|selectattr('profile_id', 'in', t.profiles)|list %}
+<details><summary>Şablonu göster</summary><pre class="cli">{{ t.body }}</pre></details>
+{% for n in t.variables %}<label>{{ n }}<input name="d_{{ n }}" required maxlength="200" value="{{ (v or {}).get(n, '') }}" autocomplete="off"></label>{% endfor %}
+{% if devices %}{% include "_pick.html" %}
+<button class="btn primary">Hazırla ve önizle</button>
+{% else %}<p class="notice warn">Listenizde bu şablona uygun ({% for p in t.profiles %}{{ registry.profiles[p].label if p in registry.profiles else p }}{% if not loop.last %}, {% endif %}{% endfor %}) cihaz yok.</p>{% endif %}
+{% endif %}

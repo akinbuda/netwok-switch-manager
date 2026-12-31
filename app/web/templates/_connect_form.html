@@ -1,0 +1,26 @@
+{% from "_macros.html" import tip %}
+{% if errors %}<div class="notice bad" role="alert"><strong>Bilgiler eksik</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.title }}</strong>{% if error.detail and error.detail != error.title %}<p class="detail">{{ error.detail }}</p>{% endif %}{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+<form class="form" hx-post="/baglan-ilk" hx-target="#connect" hx-disabled-elt="find .primary" autocomplete="off">
+  {% if v.protocol == 'serial' %}<input type="hidden" name="protocol" value="serial">
+  {% include "_com.html" %}
+  <label>Hız (baud) {{ tip('Çoğu switch 9600, bazıları 115200 kullanır. Otomatik seçenek sırayla dener.') }}
+    <select name="baud"><option value="auto">Otomatik</option>{% for b in bauds %}<option {% if v.baud == b|string %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+  {% else %}
+  <div class="pair">
+    <label>IP adresi<input name="host" class="mono" value="{{ v.host or '' }}"></label>
+    <label>Bağlantı türü<select name="protocol" id="protocol"><option value="ssh">SSH</option><option value="telnet" {% if v.protocol == 'telnet' %}selected{% endif %}>Telnet</option></select></label>
+    <label class="narrow">Port<input name="port" id="port" type="number" min="1" max="65535" class="mono" value="{{ v.port or 22 }}"></label>
+  </div>{% endif %}
+  <label>Marka / model ailesi {{ tip('Switch\'in üzerindeki etikette yazar.') }}
+    <select name="profile_id" id="profile"><option value="">Seçin</option>
+      {% for vendor, items in registry.ordered()|groupby('vendor') %}<optgroup label="{{ vendor }}">{% for p in items if not p.read_only and p.protocols != ['snmp'] %}<option value="{{ p.id }}" data-protocols="{{ 'serial ' if v.protocol == 'serial' }}{{ p.protocols|join(' ') }}" data-note="{{ p.note }}" data-login="{{ p.factory_login }}" {% if v.profile_id == p.id %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</optgroup>{% endfor %}
+    </select><small id="profile-note"></small></label>
+  <p class="quiet">Web arayüzlü D-Link Smart modeller (DGS-1210 gibi) bu listede yoktur. İlk ayarlarını web arayüzünden yapıp <a href="/cihaz/yeni">Cihaz ekle</a> sayfasından ekleyin.</p>
+  <div class="pair">
+    <label>Kullanıcı adı<input name="username" value="{{ v.username or '' }}" maxlength="64"></label>
+    <label>Şifre<input name="password" type="password" autocomplete="new-password"></label>
+  </div>
+  <p class="quiet" id="login-note">Fabrika ayarındaki cihazda kullanıcı adı veya şifre boş olabilir. Şifre genellikle etikette ya da kılavuzda yazar.</p>
+  <div class="actions"><button class="btn primary"><span class="idle">Bağlan</span><span class="busy">Bağlanılıyor, yarım dakika sürebilir…</span></button><a class="btn" href="/ilk-kurulum">Vazgeç</a></div>
+</form>

@@ -1,0 +1,1 @@
+{% from "_macros.html" import problem %}{% if error %}{{ problem(error, d) }}{% else %}{% include "_loop.html" %}<p class="actions"><a class="btn" href="/cihaz/{{ d.id }}">{{ d.name }} sayfasını aç</a></p>{% endif %}

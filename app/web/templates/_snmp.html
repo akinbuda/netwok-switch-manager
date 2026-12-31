@@ -1,0 +1,9 @@
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>
+{% elif found %}
+<div class="scroll"><table class="list compact">
+  <thead><tr><th>Adres</th><th>Cihaz adı</th><th>Tanım</th><th>Marka tahmini</th><th><span class="vh">İşlem</span></th></tr></thead>
+  <tbody>{% for f in found %}<tr><td class="mono">{{ f.host }}</td><td>{{ f.name }}</td><td class="sub-cell">{{ f.descr }}</td>
+  <td>{{ registry.profiles[f.profile_id].label if f.profile_id in registry.profiles else 'Bilinmiyor' }}</td>
+  <td class="right">{% if f.host in known %}<a href="/cihaz/{{ known[f.host].id }}">Listede</a>{% else %}<a class="btn" href="/cihaz/yeni?{{ {'host': f.host, 'name': f.name or f.host, 'profile_id': f.profile_id}|urlencode }}">Listeye ekle</a>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="none">Yanıt veren cihaz yok. SNMP kapalı, topluluk adı farklı ya da cihaz yalnızca belirli adreslere izin veriyor olabilir.</p>{% endif %}

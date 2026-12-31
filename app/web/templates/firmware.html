@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Firmware · Switch Aracı{% endblock %}
+{% block main %}{% set f = v or {} %}
+<h1>Firmware</h1>
+<p class="lead">Üreticinin sitesinden indirdiğiniz dosyaları buraya ekleyin. Uygulama internete bağlanmaz. Güncelleme, switch'in sayfasındaki Firmware sekmesinden yapılır.</p>
+{% if errors %}<div class="notice bad" role="alert"><strong>Yapılmadı</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if images %}<div class="scroll"><table class="list"><thead><tr><th>Sürüm</th><th>Marka</th><th>Modeller</th><th>Dosya</th><th>Özet denetimi</th><th></th></tr></thead><tbody>
+{% for i in images %}<tr><td><strong>{{ i.version }}</strong>{% if i.needs %}<span class="sub">önce en az {{ i.needs }}</span>{% endif %}</td><td>{{ profiles[i.profile_id].label if i.profile_id in profiles else i.profile_id }}</td><td>{{ i.models }}</td>
+<td class="mono">{{ i.file }}<span class="sub">{{ '%.1f'|format(i.size / 1000000)|replace('.', ',') }} MB</span></td><td>{{ 'Üreticiyle aynı' if i.vendor_checked else 'Karşılaştırılmadı' }}</td>
+<td><form method="post" action="/firmware/{{ i.id }}/sil" data-confirm="{{ i.file }} katalogdan silinsin mi?"><button class="btn">Sil</button></form></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<h2>Dosya ekle</h2>
+<form method="post" action="/firmware" class="form" enctype="multipart/form-data" autocomplete="off">
+  <label>Dosya<input type="file" name="dosya" required></label>
+  <label>Marka<select name="marka" required><option value="">Seçin</option>{% for p in choices %}<option value="{{ p.id }}" {% if f.marka == p.id %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</select></label>
+  <label>Modeller {{ tip('Dosyanın uyduğu modeller, virgülle ayrılmış. Switch sayfasındaki Model satırında geçen bir parça yeterlidir.') }}<input name="model" required value="{{ f.model or '' }}" placeholder="J9145A, J9146A"></label>
+  <div class="pair"><label>Sürüm {{ tip('Switch bu sürümle açılınca Yazılım satırında nasıl görünecekse öyle yazın.') }}<input name="surum" required value="{{ f.surum or '' }}" placeholder="W.15.14.0018"></label>
+  <label>Önce gereken en düşük sürüm<input name="once" value="{{ f.once or '' }}" placeholder="isteğe bağlı"></label></div>
+  <label>Üreticinin yazdığı MD5 veya SHA-256 özeti<input name="ozet" class="mono" value="{{ f.ozet or '' }}"><small>Boş bırakılabilir ama önerilir. Bozuk veya yanlış dosyayı yakalar.</small></label>
+  <label>Not<input name="aciklama" maxlength="200" value="{{ f.aciklama or '' }}"></label>
+  <button class="btn primary">Kataloğa ekle</button>
+</form>
+<h2>Buradan güncellenemeyen markalar</h2>
+<ul>{% for p in closed %}<li><strong>{{ p.label }}</strong>: {{ p.firmware_note or 'Güvenli bir güncelleme yöntemi tanımlı değil.' }}</li>{% endfor %}</ul>
+<p class="quiet">Dosyalar: <span class="mono">{{ folder }}</span></p>
+{% endblock %}

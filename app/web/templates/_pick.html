@@ -1,0 +1,5 @@
+{% macro one(d) %}<label class="check"><input type="checkbox" name="device" value="{{ d.id }}" {% if d.id in (picked or ()) %}checked{% endif %}> {{ d.name }} <span class="soft">{% if d.profile_id in registry.profiles %}{{ registry.profiles[d.profile_id].vendor }}, {% endif %}<span class="mono">{{ d.address }}</span></span></label>{% endmacro %}
+{% set names = devices|map(attribute='site')|unique|sort %}<fieldset class="pick"><legend>Cihazlar</legend>
+<label class="check"><input type="checkbox" data-all> Tümü</label>
+<div>{% for s in names if s %}<div class="pick-site"><label class="check"><input type="checkbox" data-site-all> <b>{{ s }}</b></label>{% for d in devices if d.site == s %}{{ one(d) }}{% endfor %}</div>{% endfor %}
+{% for d in devices if not d.site %}{{ one(d) }}{% endfor %}</div></fieldset>

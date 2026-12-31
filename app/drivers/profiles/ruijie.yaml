@@ -1,0 +1,135 @@
+id: ruijie
+extends: cisco_ios
+vendor: Ruijie
+label: Ruijie RGOS (S ve NBS serisi)
+note: Yalnızca bulut veya web ile yönetilen Reyee modelleri CLI vermez.
+verified: none
+netmiko_type: ruijie_os
+factory_login: 'Kullanıcı adı admin, şifre admin olabilir. Yeni modellerde ilk girişte şifre belirlenir.'
+detect: { command: show version, regex: 'Ruijie|RGOS|Reyee' }
+facts:
+  model: '^System description\s*:.*\(([^()\s]+)\)'
+  version: '^System software version\s*:\s*(?:\S*RGOS\s*)?(.+)$'
+  serial: '^System serial number\s*:\s*(\S+)'
+  mac: '^(?:System|Base) MAC address\s*:\s*(\S+)'
+parse:
+  status_row: '^(?P<port>(?:Fast|TenGigabit|Gigabit)\S*Ethernet \d+(?:/\d+)+)\s+(?P<link>up|down|disabled)\b'
+  port_alias: {}
+  port_format: '{}{}'
+  vlan_table: ''
+  interface_header: '^interface ((?:FastEthernet|GigabitEthernet|TenGigabitEthernet)) ?(\d+(?:/\d+)+)$'
+  trunk_allowed: '^switchport trunk allowed vlan (?:only |add )?(.+)$'
+  svi_header: '^interface VLAN (\d+)$'
+options:
+  trunk_list:
+    label: Trunk VLAN listesi komutu
+    default: only
+    choices:
+      only: { label: 'switchport trunk allowed vlan only 10,20', evidence: '^ switchport trunk allowed vlan only ' }
+      plain: { label: 'switchport trunk allowed vlan remove / add' }
+commands:
+  lag_create: null  # denenmedi
+  lag_delete: null
+  port_security: null
+  dhcp_guard: null
+  port_trunk: |
+    interface {{ port | spaced }}
+    switchport mode trunk
+    switchport trunk native vlan {{ native }}
+    {% if opt.trunk_list == 'only' %}
+    switchport trunk allowed vlan only {{ allowed | dash }}
+    {% else %}
+    switchport trunk allowed vlan remove 1-4094
+    switchport trunk allowed vlan add {{ allowed | dash }}
+    {% endif %}
+    exit
+  port_access: |
+    interface {{ port | spaced }}
+    switchport mode access
+    switchport access vlan {{ vlan }}
+    exit
+  port_description: |
+    interface {{ port | spaced }}
+    {{ 'description ' ~ text if text else 'no description' }}
+    exit
+  port_admin: |
+    interface {{ port | spaced }}
+    {{ 'no shutdown' if enabled else 'shutdown' }}
+    exit
+  port_poe: |
+    interface {{ port | spaced }}
+    {{ 'poe enable' if enabled else 'no poe enable' }}
+    exit
+  port_speed: |
+    interface {{ port | spaced }}
+    speed {{ speed.split('-')[0] }}
+    duplex {{ speed.split('-')[-1] }}
+    exit
+  user: |
+    username {{ username }} password {{ password }}
+    username {{ username }} privilege 15
+  ssh: |
+    enable service ssh-server
+    crypto key generate rsa
+save: { command: write memory, success: '\[OK\]|success' }
+diag:
+  arp: 'show arp'
+  traffic: null
+  macs:
+    command: show mac-address-table
+    row: '^\s*(?P<vlan>\d+)\s+(?P<mac>[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\s+(?:dynamic|static)\s+(?P<port>[A-Za-z\-]+ ?\d[\d/]*)'
+  lldp:
+    command: show lldp neighbors detail
+    split: '^\s*LLDP neighbor-information of port \[(?P<port>[^\]]+)\]'
+    fields:
+      chassis: '^\s*Chassis ID\s*:\s*(.+)$'
+      remote_port: '^\s*Port ID\s*:\s*(.+)$'
+      name: '^\s*System name\s*:\s*(.+)$'
+      model: '^\s*System description\s*:\s*(.+)$'
+      ip: '^\s*Management address\s*:\s*(\d\S+)'
+factory: null
+features:
+  - { id: stp, on_line: '^spanning-tree\s*$', enable: spanning-tree, disable: no spanning-tree }
+  - id: loop_guard
+    on_line: '^rldp enable'
+    enable: |
+      rldp enable
+      {% for p in ports %}
+      interface {{ p }}
+      rldp port loop-detect shutdown-port
+      exit
+      {% endfor %}
+    disable: no rldp enable
+  - id: storm
+    per: port
+    on_line: '^\s+storm-control broadcast level '
+    enable: |
+      {% for p in ports %}
+      interface {{ p }}
+      storm-control broadcast level 10
+      exit
+      {% endfor %}
+    disable: |
+      {% for p in ports %}
+      interface {{ p }}
+      no storm-control broadcast level
+      exit
+      {% endfor %}
+  - { id: lldp, off_line: '^no lldp enable', default: "on", enable: lldp enable, disable: no lldp enable }
+poe: null
+firmware: null
+firmware_note: Ruijie yüklenen sürümü ayrı onay beklemeden etkinleştirir, bu yüzden buradan güncellenmez.
+lag: null
+reboot: null
+guard: null
+cable: null
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  voice: null
+  priority: null
+  root: null
+  dhcp: null
+  block: null
+  radius: null
+  dot1x: null
+  routing: null

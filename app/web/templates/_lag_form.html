@@ -1,0 +1,14 @@
+{% from "_macros.html" import tip %}{% set vlans = st.vlans.values()|sort(attribute='id') %}
+<form class="form manage" hx-post="/cihaz/{{ d.id }}/grup" hx-target="#changes" autocomplete="off">
+  <h2>Yeni port grubu</h2>
+  <fieldset><legend>Portlar</legend>
+    <p class="quiet">Birleştirilecek 2-8 portu seçin. Hepsi aynı hızda olmalı.</p>
+    <div class="members">{% for x in st.ports.values() %}<label class="mem pickable"><input type="checkbox" name="sec" value="{{ x.name }}" {% if x.special %}disabled{% endif %}>{{ x.name }}{% if x.link %} <i class="dot ok" title="Bağlantı var"></i>{% endif %}</label>{% endfor %}</div>
+  </fieldset>
+  <label>Tür {{ tip('Switch veya router arası bağlantı için trunk, sunucu veya NAS için çoğunlukla access.') }}<select name="mode" data-mode-pick><option value="trunk">Trunk (birden çok VLAN)</option><option value="access">Access (tek VLAN)</option></select></label>
+  <label data-port-mode="access">VLAN<select name="vlan">{% for v in vlans %}<option value="{{ v.id }}">{{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}</option>{% endfor %}</select></label>
+  <label data-port-mode="trunk">Etiketsiz VLAN<select name="native">{% for v in vlans %}<option value="{{ v.id }}">{{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}</option>{% endfor %}</select></label>
+  <fieldset data-port-mode="trunk"><legend>Etiketli VLAN'lar</legend>{% for v in vlans if v.id != 1 %}<label class="check"><input type="checkbox" name="tagged" value="{{ v.id }}" checked> {{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}</label>{% endfor %}</fieldset>
+  <div class="actions"><button class="btn primary">Listeye ekle</button><button type="button" class="btn" data-close="lag-form">Vazgeç</button></div>
+  <p class="quiet">Hemen gönderilmez. Komutları görüp onayladıktan sonra uygulanır.</p>
+</form>

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_macros.html" import steps %}
+{% block title %}{{ 'Konsoldan kurulum' if v.protocol == 'serial' else 'Switch\'e bağlan' }} · Switch Aracı{% endblock %}
+{% block main %}
+<a class="back" href="/ilk-kurulum">İlk kurulum</a>
+<h1>{{ 'Konsoldan kurulum' if v.protocol == 'serial' else 'Switch\'e bağlan' }}</h1>
+{{ steps(2) }}
+{% if v.protocol == 'serial' %}<p class="lead">Konsol kablosunun bir ucunu switch'in CONSOLE portuna, USB ucunu bilgisayara takın. Switch yeni açıldıysa 1-3 dakika bekleyin.</p>{% endif %}
+<div id="connect">{% include "_connect_form.html" %}</div>
+{% endblock %}

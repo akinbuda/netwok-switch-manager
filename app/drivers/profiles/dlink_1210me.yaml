@@ -1,0 +1,70 @@
+id: dlink_1210me
+extends: dlink
+label: D-Link DGS-1210/ME, DES-1210/ME (Metro Ethernet)
+note: 'Etikette model adının sonunda /ME yazanlar. DGS-1100-06/ME de bu komutları kullanır.'
+verified: simulator
+facts:
+  hostname: '(?i:System Name)\s*:[ \t]*(\S*)'
+  version: '(?i:Firmware Version)\s*:\s*(\S+)'
+  serial: '(?i:Serial Number)\s*:[ \t]*(\S*)'
+options:
+  save_cmd: { default: save }
+  vlan_ref: { default: vlanid }
+  pvid_cmd: { default: gvrp }
+commands:
+  port_security: |
+    {% if enabled %}
+    config port_security {{ port }} admin_state enable max_learning_addr {{ max }} lock_address_mode Permanent
+    {% else %}
+    config port_security {{ port }} admin_state disable
+    {% endif %}
+  lag_create: |
+    create link_aggregation group_id {{ group }} type lacp
+    config link_aggregation group_id {{ group }} master_port {{ ports[0].name }} ports {{ port_list }}
+    config lacp_ports {{ port_list }} mode active
+  snmp_add: null
+  ssh: |
+    config ssh authmode password enable
+    enable ssh
+mgmt_finish: |
+  {% if gateway and gateway != old_gateway %}
+  {% if old_gateway %}
+  delete iproute default {{ old_gateway }}
+  {% endif %}
+  create iproute default {{ gateway }}
+  {% endif %}
+strip:
+  - { title: port güvenliği, match: '^config port_security (?P<ports>[\d,:\-]+) .*admin_state enable.*$', undo: 'config port_security {{ ports }} admin_state disable', scope: global }
+diag:
+  lldp:
+    command: [show lldp remote_ports all mode normal, 'show lldp remote_ports {{ ports }} mode normal']
+    fields:
+      chassis: '^\s*(?i:Chassis ID)\s*:\s*(\S.*)$'
+      remote_port: '^[ \t]+(?i:Port ID)\s*:\s*(\S.*)$'
+  errors: { command: ['show errors ports {{ ports }}', 'show errors port {{ ports }}', 'show error ports {{ ports }}'] }
+poe:
+  tables:
+    - command: 'show poe ports {{ ports }}'
+      split: '^\s*Port\s*:\s*(?P<port>\d+(?::\d+)?)\s*$'
+      fields: { admin: '^\s*State\s*:\s*(\S+)', priority: '^\s*Priority\s*:\s*(\S+)', limit: '^\s*Power Limit\s*:\s*(\S+)', watt: '^\s*Power\(W\)\s*:\s*(\S+)', status: '^\s*Status\s*:[ \t]*(.+)$' }
+guard: { port_line: '^config port_security (?P<ports>[\d,:\-]+) .*admin_state enable .*max_learning_addr (?P<max>\d+)' }
+cable:
+  start: ['cable diagnostic port {{ port }}']
+  row: 'Pair\s?(?P<pair>\d)[ :]+(?P<status>OK|OPEN|SHORT|No Cable|Crosstalk|Mismatch|N/A)\b(?:.*?\bat\s+(?P<length>\d+)\s*M|\s+Pair\d:(?P<length2>\d+))?'
+loop:
+  stp:
+    split: '^\s*Port Index\s*:\s*(?P<port>\d+(?::\d+)?)'
+    fields:
+      role: '^\s*\d+\s+[0-9A-F:]{11,}\s+\d+\s+\d+\s+\w+\s+(\w+)'
+      status: '^\s*\d+\s+[0-9A-F:]{11,}\s+\d+\s+\d+\s+(\w+)'
+presets: []
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  mirror: null
+  edge: null
+  svi: null
+  route: null
+  dhcp: null
+  relay: null
+  radius: null
+  dot1x: null

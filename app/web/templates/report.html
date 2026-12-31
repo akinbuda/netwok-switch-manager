@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Rapor · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Rapor</h1>
+<p class="quiet">Müşteriye vermek için PDF ve Excel hazırlar: switch listesi, portlar, VLAN'lar ve bağlantılar. Şifre, SNMP topluluk adı ve ham ayar dosyası rapora girmez.</p>
+{% if devices %}<section class="block"><h2>Logo</h2><p class="quiet">PDF'in ilk sayfasının sağ üst köşesine konur. Bir kez yüklemeniz yeterlidir.</p><div id="logo">{% include "_logo.html" %}</div></section>
+<form class="form" hx-post="/rapor" hx-target="#report">
+  <div class="pair"><label>Rapor başlığı<input name="baslik" maxlength="80" value="Ağ raporu"></label><label>Hazırlayan firma<input name="firma" maxlength="80" value="{{ settings['company'] }}" placeholder="İsteğe bağlı"></label></div>
+  <label class="check"><input type="checkbox" name="logo" value="1" checked> Yüklü logoyu rapora koy</label>
+  {% set picked = devices|map(attribute='id')|list %}{% include "_pick.html" %}
+  <button class="btn primary">Raporu hazırla</button></form>
+<div id="report" class="after">{% include "_report.html" %}</div>
+{% else %}<p>Önce bir switch ekleyin.</p>{% endif %}
+{% endblock %}

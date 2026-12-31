@@ -1,0 +1,428 @@
+id: hp_procurve
+vendor: HP / Aruba
+label: HP ProCurve (2510, 2530, 2610, 2910al...)
+verified: simulator
+driver: procurve
+netmiko_type: hp_procurve
+factory_login: 'Fabrika ayarında kullanıcı adı ve şifre boştur.'
+session:
+  logout: logout
+  prompt: '^\S+?(?:\([\w\-/]+\))?[#>]$'
+  config_prompt: '\([\w\-/]+\)#$'
+  config_enter: [configure terminal]
+  config_exit: end
+  more: '-- MORE --.*'
+user_replaces_login: true
+warnings:
+  user: Bu cihazda tek yönetici (manager) hesabı vardır. Yeni kullanıcı mevcut girişin yerine geçer.
+detect: { command: show version, regex: 'Image stamp|Boot Image' }
+facts:
+  commands: [show system]
+  hostname: 'System Name\s*:\s*(\S+)'
+  model: '^; (\S+) Configuration Editor'
+  version: 'Software revision\s*:\s*(\S+)'
+  serial: 'Serial Number\s*:\s*(\S+)'
+  mac: 'Base MAC Addr\s*:\s*(\S+)'
+answers:
+  - { expect: '\[y/n\]\s*\??', send: y }
+errors:
+  - '^\s*Invalid input'
+  - '^\s*(?:Incomplete input|Ambiguous input|Error)\b'
+  - 'Module not present|not found|cannot be'
+commands:
+  port_security: |
+    {% if enabled %}
+    port-security {{ port }} learn-mode static address-limit {{ max }} action send-alarm
+    {% else %}
+    no port-security {{ port }}
+    {% endif %}
+  dhcp_guard: |
+    {% if enabled %}
+    {% for p in trust_add %}
+    dhcp-snooping trust {{ p }}
+    {% endfor %}
+    {% for p in trust_del %}
+    no dhcp-snooping trust {{ p }}
+    {% endfor %}
+    no dhcp-snooping option 82
+    dhcp-snooping vlan {{ vlans | dash | replace(',', ' ') }}
+    dhcp-snooping
+    {% else %}
+    no dhcp-snooping
+    {% for p in state.dhcp_trusted %}
+    no dhcp-snooping trust {{ p }}
+    {% endfor %}
+    {% endif %}
+  lag_create: trunk {{ port_list }} {{ name | lower }} lacp
+  lag_delete: no trunk {{ port_list }}
+  snmp_add: snmp-server community "{{ community }}" operator restricted
+  snmp_delete: no snmp-server community "{{ community }}"
+  hostname: hostname "{{ name }}"
+  vlan_create: |
+    vlan {{ vlan }}
+    name "{{ name }}"
+    exit
+  vlan_delete: no vlan {{ vlan }}
+  # Etiketsiz üyelik tek VLAN'da olabilir; yenisine eklenince eskisinden kendiliğinden çıkar.
+  port_access: |
+    {% if cur.pvid != vlan %}
+    vlan {{ vlan }} untagged {{ port }}
+    {% endif %}
+    {% for v in cur.tagged if v != vlan %}
+    no vlan {{ v }} tagged {{ port }}
+    {% endfor %}
+  port_trunk: |
+    {% if cur.pvid != native %}
+    vlan {{ native }} untagged {{ port }}
+    {% endif %}
+    {% for v in tagged if v not in cur.tagged %}
+    vlan {{ v }} tagged {{ port }}
+    {% endfor %}
+    {% for v in cur.tagged if v not in tagged and v != native %}
+    no vlan {{ v }} tagged {{ port }}
+    {% endfor %}
+  port_description: |
+    interface {{ port }}
+    {{ 'name "' ~ text ~ '"' if text else 'no name' }}
+    exit
+  port_admin: |
+    interface {{ port }}
+    {{ 'enable' if enabled else 'disable' }}
+    exit
+  port_poe: |
+    interface {{ port }}
+    {{ 'power-over-ethernet' if enabled else 'no power-over-ethernet' }}
+    exit
+  port_speed: |
+    interface {{ port }}
+    speed-duplex {{ speed }}
+    exit
+  dns: ip dns server-address priority 1 {{ server }}
+  ntp: |
+    timesync sntp
+    sntp unicast
+    sntp server priority 1 {{ server }}
+  user: password manager user-name {{ username }} plaintext {{ password }}
+  ssh: |
+    crypto key generate ssh rsa bits 2048
+    ip ssh
+  # ProCurve ikinci adresi ekler; eskisi ancak yenisinden bağlanınca silinir.
+  mgmt_dhcp: |
+    vlan {{ vlan }} ip address dhcp-bootp
+  mgmt_ip: |
+    {% if gateway and gateway != old_gateway %}
+    ip default-gateway {{ gateway }}
+    {% endif %}
+    {% if not same_ip %}
+    vlan {{ vlan }} ip address {{ ip }}/{{ prefix }}
+    {% endif %}
+  mgmt_remove: |
+    {% for a in state.svis.get(vlan, []) %}
+    no vlan {{ vlan }} ip address {{ a }}
+    {% endfor %}
+mgmt_finish: |
+  {% for o in old_ips %}
+  no vlan {{ vlan }} ip address {{ o }}
+  {% endfor %}
+save:
+  command: write memory
+  answers:
+    - { expect: '\[y/n\]\s*\??', send: y }
+  # Çoğu sürüm sessizce kaydeder, bu yüzden yalnızca hata metni aranır.
+  success: ''
+diag:
+  arp: 'show arp'
+  macs:
+    command: show mac-address
+    row: '^\s*(?P<mac>[0-9a-f]{6}-[0-9a-f]{6})\s+(?P<port>\S+)(?:\s+(?P<vlan>\d+))?\s*$'
+  lldp:
+    command: show lldp info remote-device
+    row: '^\s*(?P<port>[A-Z]?\d+(?:/[A-Z]?\d+)?)\s*\|\s*(?P<chassis>(?:[0-9a-f]{2} ){5}[0-9a-f]{2}|\S+)\s+(?P<remote_port>\S+)\s*(?P<model>\S*)\s+(?P<name>\S+)\s*$'
+  cdp:
+    command: show cdp neighbors detail
+    split: '^\s*Port\s*:\s*(?P<port>\S+)'
+    fields:
+      name: '^\s*Device ID\s*:\s*(.+)$'
+      ip: '^\s*Address\s*:\s*(\d+\.\d+\.\d+\.\d+)'
+      model: '^\s*Platform\s*:\s*(.+)$'
+      remote_port: '^\s*Device Port\s*:\s*(.+)$'
+  errors:
+    command: show interfaces
+    row: '^\s*(?P<port>[A-Z]?\d+(?:/[A-Z]?\d+)?)(?:-Trk\d+)?\*?\s+[\d,.]+\s+[\d,.]+\s+(?P<rx>[\d,.]+)\s+(?P<drops>[\d,.]+)\s'
+  traffic:
+    command: show interfaces {{ up }}
+    split: '^\s*Status and Counters - Port Counters for port (?P<port>\S+)'
+    fields: { rx: 'Bytes Rx\s*:\s*([\d,.]+)', tx: 'Bytes Tx\s*:\s*([\d,.]+)' }
+loop:
+  guard:
+    command: show loop-protect
+    row: '^\s*(?P<port>[A-Z]?\d+)\s+(?:Yes|No)\s+(?P<status>Yes|No)\s'
+  guard_hit: '^yes'
+  stp:
+    command: show spanning-tree
+    row: '^\s*(?P<port>[A-Z]?\d+)\s+(?:\S+\s*)?\|\s*\S+\s+\d+\s+(?P<status>Forwarding|Blocking|Learning|Listening|Discarding)\s*\|\s*(?P<bridge>[0-9a-f]{6}-[0-9a-f]{6})?'
+  counters:
+    command: show interfaces {{ up }}
+    split: '^\s*Status and Counters - Port Counters for port (?P<port>\S+)'
+    fields:
+      both: 'Bcast/Mcast Rx\s*:\s*([\d,.]+)'
+  log: [show logging -r, show logging]
+  clear_log: clear logging
+# Panelde hem RJ45 (T) hem SFP (S) girişi olan portlar. SFP modülü takılıysa RJ45 kapanır.
+combo:
+  - { model: 'J914[56]A|2910al-24', ports: '21-24' }
+  - { model: 'J914[78]A|2910al-48', ports: '45-48' }
+  - { model: 'J9279A|J9021A|J9299A', ports: '21-24' }
+  - { model: 'J9280A|J9022A', ports: '45-48' }
+strip:
+  - { title: erişim listesi (ACL), match: '^ip access-group .+ (?:in|out)$', undo: 'no {{ line }}' }
+  - { title: port güvenliği, match: '^port-security (?P<ports>\S+) learn-mode .+$', undo: 'no port-security {{ ports }}', scope: global }
+  - { title: yönetim VLAN'ı kısıtı, match: '^management-vlan \d+$', undo: no management-vlan, scope: global }
+  - { title: birincil VLAN ayarı, match: '^primary-vlan \d+$', undo: primary-vlan 1, scope: global }
+factory:
+  commands: [erase startup-config]
+  answers:
+    - { expect: '\bsave\b[^\n]*\[y/n[^\]]*\]\s*\??', send: n }
+    - { expect: '\[y/n\]\s*\??', send: y }
+  note: Yönetici şifresi silinmeyebilir. Şifre kalırsa ön paneldeki Reset ve Clear düğmeleriyle tam sıfırlama yapın.
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - id: stp
+    on_line: '^spanning-tree\s*$'
+    enable: spanning-tree
+    disable: no spanning-tree
+  - id: loop_guard
+    on_line: '^loop-protect [A-Z]?\d'
+    enable: |
+      loop-protect {{ port_range }}
+      loop-protect disable-timer 300
+    disable: no loop-protect {{ port_range }}
+    note: Loop yakalanan port 5 dakika kapatılır, sonra yeniden denenir.
+  - { id: lldp, off_line: '^no lldp run', default: "on", enable: lldp run, disable: no lldp run }
+  - id: igmp
+    per: vlan
+    on_line: '^\s+ip igmp\s*$'
+    enable: |
+      {% for v in vlans %}
+      vlan {{ v }} ip igmp
+      {% endfor %}
+    disable: |
+      {% for v in vlans %}
+      no vlan {{ v }} ip igmp
+      {% endfor %}
+poe:
+  total: '^\s*Available:\s*([\d.]+)\s*W'
+  used: '^\s*Available:.*?Used:\s*([\d.]+)\s*W'
+  tables:
+    - command: show power-over-ethernet brief
+      row: '^\s*(?P<port>[A-Z]?\d+)\s*\|\s*(?P<admin>Yes|No)\s+(?P<priority>low|high|critical)\s+\S+\s+(?P<limit>[\d.]+)\s*W\s+(?P<watt>[\d.]+)\s*W\s+.*?(?P<status>Searching|Delivering|Disabled|(?:Other )?Fault|Denied|Test)\s*(?P<cls>\d)?'
+# Firmware. Komutlar üretici belgelerindeki yazıma göredir, gerçek cihazda doğrulanmadı.
+firmware:
+  ext: [.swi]
+  slots: { command: show version, running: 'Boot Image\s*:\s*(Primary|Secondary)', names: [primary, secondary] }
+  upload: copy tftp flash {{ server }} {{ file }} {{ slot }}
+  verify: show flash
+  verified: '{{ slot }} Image\s*:\s*[\d,]+\s.*{{ re_version }}'
+  activate: ['boot set-default flash {{ slot }}']
+  reboot: boot system flash {{ slot }}
+  answers:
+    - { expect: '\bsave\b[^\n]*\[y/n[^\]]*\]\s*\??', send: n }
+    - { expect: '\[y/n\]\s*\??', send: y }
+  keeps: Switch'in iki yazılım alanı vardır. Yeni sürüm boştaki alana yazılır, şu an çalışan sürüm yedek olarak kalır.
+  note: W.15 gibi büyük geçişlerde üretici ara sürüm (ROM güncellemesi) isteyebilir, sürüm notlarına bakın.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'Trk{}' }
+accounts: { snmp: '^snmp-server community (?P<name>"[^"]+"|\S+).*$' }
+reboot:
+  command: reload
+  answers:
+    - { expect: '\bsave\b[^\n]*\[y/n[^\]]*\]\s*\??', send: n }
+    - { expect: '\[y/n\]\s*\??', send: y }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_line: '^port-security (?P<ports>\S+) learn-mode static address-limit (?P<max>\d+)', dhcp_on: '^dhcp-snooping$', trust: '^dhcp-snooping trust$', trust_line: '^dhcp-snooping trust (?P<ports>\S+)$' }
+cable:
+  start: ['test cable-diagnostics {{ port }}']
+  wait: 5
+  show: show cable-diagnostics {{ port }}
+  answers: [{ expect: '[\[(]y/n[\])]\s*\??', send: y }]
+  row: '^\s*(?:\S+\s+)?(?P<pair>1-2|3-6|4-5|7-8)\s+(?P<status>\S+)\s+(?P<length>\d+)\s*m'
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  isolate:
+    add: |
+      protected-ports {{ port }}
+    remove: |
+      no protected-ports {{ port }}
+    each: ['^protected-ports (?P<ports>\S+)$']
+    hide: [uplink]
+    note: '2530, 2540, 2920 ve 2930 serisinde güncel yazılım gerekir. Eski modeller (2510, 2910) komutu reddeder, hiçbir şey değişmez.'
+  mirror:
+    add: |
+      {% if old %}
+      interface {{ old.source }}
+      no monitor all both mirror 1
+      exit
+      no mirror 1
+      {% endif %}
+      mirror 1 port {{ dest }}
+      interface {{ source }}
+      monitor all both mirror 1
+      exit
+    remove: |
+      interface {{ source }}
+      no monitor all both mirror 1
+      exit
+      no mirror 1
+    each: ['^interface (?P<source>\S+) > monitor all both mirror 1']
+    also: ['^mirror 1 port (?P<dest>\S+)']
+  rate:
+    add: |
+      interface {{ port }}
+      rate-limit all in kbps {{ kbps }}
+      rate-limit all out kbps {{ kbps }}
+      exit
+    remove: |
+      interface {{ port }}
+      no rate-limit all in
+      no rate-limit all out
+      exit
+    each: ['^interface (?P<port>\S+) > rate-limit all out kbps (?P<kbps>\d+)']
+    also: ['^interface <<port>> > rate-limit all in kbps <<kbps>>$']
+  priority:
+    add: |
+      interface {{ port }}
+      qos priority {{ level }}
+      exit
+    remove: |
+      interface {{ port }}
+      no qos priority
+      exit
+    each: ['^interface (?P<port>\S+) > qos priority (?P<level>\d)$']
+  root:
+    add: |
+      spanning-tree priority {{ step }}
+    remove: |
+      no spanning-tree priority
+    each: ['^spanning-tree priority (?P<step>\d+)']
+  edge:
+    add: |
+      spanning-tree {{ port }} admin-edge-port
+      spanning-tree {{ port }} bpdu-protection
+    remove: |
+      no spanning-tree {{ port }} admin-edge-port
+      no spanning-tree {{ port }} bpdu-protection
+    each: ['^spanning-tree (?P<ports>\S+) (?:.* )?bpdu-protection\b']
+    note: 'Kapanan portu Portlar sekmesinden açın.'
+  svi:
+    add: |
+      vlan {{ vlan }} ip address {{ address_ip }}/{{ address_len }}
+    remove: |
+      no vlan {{ vlan }} ip address {{ address_ip }}/{{ address_len }}
+  routing:
+    add: |
+      ip routing
+    remove: |
+      no ip routing
+    each: ['^ip routing$']
+  route:
+    add: |
+      {% if old %}
+      no ip route {{ net_ip }} {{ net_mask }} {{ old.via }}
+      {% endif %}
+      ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    remove: |
+      no ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    each: ['^ip route (?!0\.0\.0\.0 )(?P<net_ip>\S+) (?P<net_mask>\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      {% if old %}
+      no dhcp-server pool "VLAN{{ vlan }}"
+      {% endif %}
+      dhcp-server pool "VLAN{{ vlan }}"
+      authoritative
+      network {{ src_ip }} {{ src_mask }}
+      default-router {{ gw }}
+      dns-server {{ dns }}
+      range {{ from }} {{ until }}
+      exit
+      vlan {{ vlan }}
+      dhcp-server
+      exit
+      dhcp-server enable
+    remove: |
+      {% if last %}
+      no dhcp-server enable
+      {% endif %}
+      vlan {{ vlan }}
+      no dhcp-server
+      exit
+      no dhcp-server pool "VLAN{{ vlan }}"
+    each: ['^dhcp-server pool "?VLAN(?P<vlan>\d+)"?$']
+    also: ['^vlan <<vlan>> > dhcp-server$']
+    may: ['^dhcp-server pool "?VLAN<<vlan>>"? > dns-server "?(?P<dns>[\d.]+)']
+    note: '2920, 2930, 3800 ve üstünde bulunur. Diğer modeller komutu reddeder.'
+  relay:
+    add: |
+      vlan {{ vlan }}
+      ip helper-address {{ server }}
+      exit
+    remove: |
+      vlan {{ vlan }}
+      no ip helper-address {{ server }}
+      exit
+    each: ['^vlan (?P<vlan>\d+) > ip helper-address (?P<server>\d\S+)$']
+  block:
+    add: |
+      {% if had %}
+      vlan {{ vlan }}
+      no ip access-group "SA_VLAN{{ vlan }}" in
+      exit
+      no ip access-list extended "SA_VLAN{{ vlan }}"
+      {% endif %}
+      ip access-list extended "SA_VLAN{{ vlan }}"
+      {% for r in rules %}
+      {{ r.no }} deny ip {{ src_ip }} {{ src_wild }} {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      65000 permit ip any any
+      exit
+      vlan {{ vlan }}
+      ip access-group "SA_VLAN{{ vlan }}" in
+      exit
+    remove: |
+      vlan {{ vlan }}
+      no ip access-group "SA_VLAN{{ vlan }}" in
+      exit
+      no ip access-list extended "SA_VLAN{{ vlan }}"
+      {% if rules %}
+      ip access-list extended "SA_VLAN{{ vlan }}"
+      {% for r in rules %}
+      {{ r.no }} deny ip {{ src_ip }} {{ src_wild }} {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      65000 permit ip any any
+      exit
+      vlan {{ vlan }}
+      ip access-group "SA_VLAN{{ vlan }}" in
+      exit
+      {% endif %}
+    each: ['^ip access-list extended "?SA_VLAN(?P<vlan>\d+)"? > \d+ deny ip \S+ \S+ (?P<net_ip>\S+) (?P<net_wild>\S+)$']
+    also: ['^vlan <<vlan>> > ip access-group "?SA_VLAN<<vlan>>"? in$']
+  radius:
+    add: |
+      radius-server host {{ server }} key {{ secret }}
+      aaa authentication port-access eap-radius
+    remove: |
+      no radius-server host {{ server }}
+    each: ['^radius-server host (?P<server>\d\S+)']
+  dot1x:
+    add: |
+      aaa port-access authenticator {{ port }}
+      aaa port-access authenticator active
+    remove: |
+      no aaa port-access authenticator {{ port }}
+    each: ['^aaa port-access authenticator (?!active)(?P<ports>\S+)$']
+  syslog:
+    add: |
+      logging {{ server }}
+    remove: |
+      no logging {{ server }}
+    each: ['^logging (?P<server>\d+\.\S+)$']

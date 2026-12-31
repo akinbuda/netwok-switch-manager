@@ -1,0 +1,4 @@
+id: dlink_dgs1510
+extends: dlink_ios
+label: D-Link DGS-1510 SmartPro
+note: 'Cisco benzeri "switchport ..." komutlarını kullanır.'

@@ -1,0 +1,24 @@
+id: dlink_1210r
+extends: dlink_1210me
+label: D-Link DGS-1210 R1 / R2 (komut satırlı)
+note: 'Etikette H/W Ver. R1 veya R2 yazan DGS-1210 modelleri. Smart sürümlerinden farklı olarak Telnet ve SSH komut satırı vardır.'
+options:
+  save_cmd: { default: save_config }
+  pvid_cmd: { default: port_vlan }
+commands:
+  lag_create: |
+    create link_aggregation group_id {{ group }} ports {{ port_list }} type lacp
+    config lacp_ports {{ port_list }} mode active
+  dhcp_guard: null
+  ssh: enable ssh
+guard: { dhcp_on: '', trust_line: '', blocked: false }
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  mirror: null
+  edge: null
+  svi: null
+  route: null
+  dhcp: null
+  relay: null
+  radius: null
+  dot1x: null

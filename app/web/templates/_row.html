@@ -1,0 +1,10 @@
+{% from "_macros.html" import badge %}{% from "_plate.html" import plate %}
+{% set rep = loop_of(d.id) %}{% set levels = rep.ports if rep else {} %}
+<article class="unit" id="r-{{ d.id }}" data-status="{{ d.status.value }}"{% if d.unsaved %} data-unsaved{% endif %}>
+  {{ plate(d, state_of(d.id), registry.profiles[d.profile_id].vendor if d.profile_id in registry.profiles else 'Profil yok', levels, true) }}
+  <div class="unit-text"><a class="name" href="/cihaz/{{ d.id }}">{{ d.name }}</a>
+    <span class="mono sub">{{ d.address }} <span class="proto">{{ {'ssh': 'SSH', 'telnet': 'Telnet', 'serial': 'Konsol', 'snmp': 'SNMP'}[d.protocol.value] }}</span></span></div>
+  <div class="unit-foot">{{ badge(d.status, status_labels[d.status]) }}{% if d.unsaved %}<span class="badge auth">Kalıcı kaydedilmedi</span>{% endif %}{% if rep and rep.verdict in ('loop', 'suspect') %}<span class="badge unreachable">{{ 'Loop' if rep.verdict == 'loop' else 'Loop olabilir' }}</span>{% endif %}
+    <button class="btn try" hx-post="/cihaz/{{ d.id }}/dene" hx-target="#r-{{ d.id }}" hx-swap="outerHTML" hx-disabled-elt="this"><span class="idle">{{ 'Yenile' if d.status.value == 'connected' else 'Bağlan' }}</span><span class="busy">Bağlanıyor…</span></button></div>
+  {% if d.status.value == 'error' and d.status_detail %}<p class="sub">{{ d.status_detail }}</p>{% endif %}
+</article>

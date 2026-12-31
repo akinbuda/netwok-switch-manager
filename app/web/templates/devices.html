@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Cihazlar · Switch Aracı{% endblock %}
+{% block main %}
+<div class="head">
+  <h1>Switch'leriniz</h1>
+  <div class="actions">
+    {% if devices|length > 1 %}<button class="btn" id="try-all" type="button">Tümüne bağlan</button>{% endif %}
+    {% if devices %}<a class="btn" href="/disa-aktar/envanter.xlsx">Envanter (Excel)</a><a class="btn" href="/disa-aktar/envanter.csv">Envanter (CSV)</a>{% endif %}
+    <a class="btn primary" href="/cihaz/yeni">Cihaz ekle</a>
+  </div>
+</div>
+{% if devices %}
+<div class="filter" id="stats">
+  {% set c = counts() %}<div class="seg" role="group" aria-label="Duruma göre süz">{% for key, label in [('all', 'Tümü'), ('connected', 'Bağlı'), ('problem', 'Bağlanılamayan'), ('unsaved', 'Kaydedilmemiş')] %}<button type="button" class="{{ key }}{{ ' zero' if not c[key] }}" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }} <b data-count="{{ key }}">{{ c[key] }}</b></button>{% endfor %}</div>
+  <input type="search" id="find" placeholder="Ad, adres, marka, model veya müşteri ara" aria-label="Cihaz ara" autocomplete="off">
+</div>
+{% if sites %}{% for s in sites + [''] %}{% set own = devices|selectattr('site', 'equalto', s)|list %}{% if own %}<section class="site" data-site="{{ s }}"><h2>{{ s or 'Diğer' }} <span class="quiet">{{ own|length }}</span></h2><div class="rack">{% for d in own %}{% include "_row.html" %}{% endfor %}</div></section>{% endif %}{% endfor %}
+{% else %}<div class="rack">{% for d in devices %}{% include "_row.html" %}{% endfor %}</div>{% endif %}
+<p class="none" id="no-match" hidden>Bu süzgece uyan cihaz yok.</p>
+{% else %}
+<div class="empty">
+  <h2>Henüz cihaz eklemediniz</h2>
+  <p>IP adresini ve şifresini biliyorsanız cihazı ekleyin. Switch yeniyse veya IP adresi yoksa ilk kurulumu kullanın.</p>
+  <p class="actions"><a class="btn primary" href="/cihaz/yeni">Cihaz ekle</a><a class="btn" href="/ilk-kurulum">İlk kurulum</a></p>
+</div>
+{% endif %}
+<section class="env" aria-label="Bilgisayar durumu">
+  {% for c in checks %}<div><span class="dot {{ c.state }}"></span><span>{{ c.label }}: {{ c.text }}</span> {{ tip(c.help) }}</div>{% endfor %}
+</section>
+{% endblock %}

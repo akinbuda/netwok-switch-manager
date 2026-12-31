@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Otomatik yedek · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Otomatik yedek</h1>
+<p class="quiet">Bütün switch'lerin ayarını düzenli yedekler. Ayarı değişmemiş switch için yeni dosya oluşturulmaz, değişen olursa Uyarılar'da görürsünüz.</p>
+{% if saved %}<div class="notice ok" role="status">Kaydedildi.</div>{% endif %}{% for e in errors %}<div class="notice bad" role="alert">{{ e }}</div>{% endfor %}
+<section class="block"><h2>Zamanlama</h2>
+<form class="inline" method="post" action="/oto-yedek/ayar">
+  <label>Ne sıklıkta<select name="ne" id="backup-mode">{% for k, t in (('off', 'Kapalı'), ('daily', 'Her gün'), ('weekly', 'Her hafta')) %}<option value="{{ k }}" {% if settings['backup'] == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label data-backup="weekly">Gün<select name="gun">{% for t in days %}<option value="{{ loop.index0 }}" {% if settings['backup_day'] == loop.index0 %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label data-backup="daily weekly">Saat<input type="time" name="saat" value="{{ settings['backup_time'] }}" required></label>
+  <button class="btn primary">Kaydet</button></form>
+<p class="quiet">Program açık olmalıdır. Kapalıyken kaçan yedek, program açılınca alınır. Konsolla eklenen switch'ler atlanır.</p></section>
+<section class="block"><h2>Son yedekleme</h2><div id="run">{% include "_autobackup.html" %}</div></section>
+{% endblock %}

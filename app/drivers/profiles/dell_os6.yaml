@@ -1,0 +1,88 @@
+id: dell_os6
+extends: cisco_ios
+vendor: Dell
+label: Dell N serisi / PowerConnect (OS6)
+note: OS10 kullanan S serisi modeller için değildir.
+verified: none
+netmiko_type: dell_os6
+factory_login: 'Fabrika ayarında konsolda şifre sorulmaz.'
+session: { more: '--More-- or \(q\)uit.*' }
+detect: { command: show version, regex: 'Dell|PowerConnect' }
+facts:
+  model: '^(?:System Model ID|Machine Model)[.\s:]+(\S+)'
+  version: '^\s*1\s+(\d+(?:\.\d+)+)'
+  serial: '^Serial Number[.\s:]+(\S+)'
+  mac: '^Burned In MAC Address[.\s:]+(\S+)'
+parse:
+  status_row: '^(?P<port>(?:Gi|Te|Tw|Fo)\d+/\d+/\d+)\s.*?\b(?P<link>up|down)\b'
+  port_alias: {}
+  vlan_table: ''
+  interface_header: '^interface ((?:Gi|Te|Tw|Fo)\d+/\d+/\d+)$'
+  svi_header: '^interface vlan (\d+)$'
+commands:
+  lag_create: null  # denenmedi
+  lag_delete: null
+  port_security: null
+  dhcp_guard: null
+  user: username {{ username }} password {{ password }} privilege 15
+  ntp: sntp server {{ server }}
+  ssh: |
+    crypto key generate rsa
+    ip ssh server
+answers:
+  - { expect: '\(y/n\)\s*\??', send: y }
+save:
+  command: copy running-config startup-config
+  answers:
+    - { expect: '\(y/n\)\s*\??', send: y }
+  success: 'saved|success'
+diag:
+  arp: 'show arp'
+  traffic: null
+  macs:
+    command: show mac address-table
+    row: '^\s*(?P<vlan>\d+)\s+(?P<mac>(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+(?:dynamic|static)\s*(?P<port>\S+)'
+factory: null
+features:
+  - { id: stp, off_line: '^no spanning-tree\s*$', default: "on", enable: spanning-tree, disable: no spanning-tree }
+  - id: storm
+    per: port
+    on_line: '^\s+storm-control broadcast level '
+    enable: |
+      {% for p in ports %}
+      interface {{ p }}
+      storm-control broadcast level 10
+      exit
+      {% endfor %}
+    disable: |
+      {% for p in ports %}
+      interface {{ p }}
+      no storm-control broadcast level
+      exit
+      {% endfor %}
+poe:
+  tables:
+    - command: show power inline
+      row: '^(?P<port>[A-Z][a-z]\d\S*)\s.*?(?P<admin>auto|never)\s+(?P<priority>Low|High|Critical)\s+(?P<status>On|Off|Searching|Fault\S*)\s+(?:Class(?P<cls>\d))?.*?(?P<watt>[\d.]+)?\s*$'
+firmware_note: "Dell OS6 güncelleme akışı henüz denenemedi, bu yüzden kapalı. Gerçek show version çıktısı gelince açılabilir."
+lag: null
+reboot: null
+guard: null
+cable: null
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  voice: null
+  isolate: null
+  mirror: null
+  priority: null
+  root: null
+  edge: null
+  svi: null
+  routing: null
+  route: null
+  dhcp: null
+  relay: null
+  block: null
+  radius: null
+  dot1x: null
+  syslog: null

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip, steps %}
+{% block title %}İlk kurulum · Switch Aracı{% endblock %}
+{% block main %}
+<h1>İlk kurulum</h1>
+{{ steps(1) }}
+<p class="lead">IP adresini bilmediğiniz, IP'si olmayan veya fabrika ayarındaki bir switch'i buradan kurun. Elinizdeki kabloya göre başlayın.</p>
+<div class="ways">
+  <section class="way">
+    <h2>Konsol kablosu</h2>
+    <p>Her durumda çalışır. Switch'in IP adresi olmasa da kurulum yapılır.</p>
+    <a class="btn primary" href="/ilk-kurulum/konsol">Konsoldan kur</a>
+  </section>
+  <section class="way wide">
+    <h2>Ethernet kablosu</h2>
+    <p>Bilgisayarı switch'in herhangi bir portuna doğrudan bağlayın ve o kartı seçin.</p>
+    {% if adapters %}
+    <label class="field">Switch'in bağlı olduğu kart
+      <select name="adapter" id="adapter">{% for a in adapters %}<option value="{{ a.id }}">{{ a.name }}{{ '' if a.up else ' (kablo takılı değil)' }}{% if a.real_ips %} · {{ a.real_ips[0].ip }}{% endif %}{% if a.description %} · {{ a.description }}{% endif %}</option>{% endfor %}</select></label>
+    {% else %}
+    <div class="notice warn"><strong>Kablolu ağ kartı bulunamadı</strong><p>{{ problem_.detail if problem_ else 'USB-Ethernet dönüştürücü kullanıyorsanız takıp sayfayı yenileyin. Konsol kablosuyla da devam edebilirsiniz.' }}</p></div>
+    {% endif %}
+    <div id="disc">{% include "_discovery.html" %}</div>
+  </section>
+</div>
+<section class="explain">
+  <h2>Switch hiçbir yöntemle bulunamıyorsa</h2>
+  <p>IP adresi olmayan, DHCP'den adres istemeyen ve kendini ağda duyurmayan bir switch'e Ethernet kablosuyla IP verilemez. Switch üzerinde dinleyen bir servis olmadığı için gönderilen ayar yerine ulaşmaz. Bu bir program eksikliği değildir, hiçbir araç bunu yapamaz.</p>
+  <p>Çözüm konsol kablosudur. <a href="/ilk-kurulum/konsol">Konsoldan kuruluma geç</a></p>
+</section>
+{% endblock %}

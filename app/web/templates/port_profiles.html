@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Port profilleri · Switch Aracı{% endblock %}
+{% set v = v or {} %}
+{% macro tri(name, value, on, off) %}<select name="{{ name }}"><option value="">Değişmesin</option><option value="1" {% if value is true %}selected{% endif %}>{{ on }}</option><option value="0" {% if value is false %}selected{% endif %}>{{ off }}</option></select>{% endmacro %}
+{% block main %}
+<h1>Port profilleri</h1>
+<p class="lead">Profili uygulamak için cihaz sayfasında portları seçip "Port profili" sekmesini kullanın.</p>
+<div class="scroll"><table class="list compact"><thead><tr><th>Profil</th><th>Tür</th><th>Durum</th><th>PoE</th><th>Açıklama</th><th><span class="vh">İşlem</span></th></tr></thead><tbody>{% for p in items %}<tr><td>{{ p.name }}</td>
+<td>{% if p.mode == 'access' %}Access, VLAN {{ p.vlan or 'uygularken sorulur' }}{% elif p.mode == 'trunk' %}Trunk, etiketli {{ p.tagged|join(', ') or 'uygularken sorulur' }}{% else %}Değişmez{% endif %}</td>
+<td>{{ {true: 'Açık', false: 'Kapalı'}.get(p.enabled, 'Değişmez') }}</td><td>{{ {true: 'Açık', false: 'Kapalı'}.get(p.poe, 'Değişmez') }}</td><td>{{ p.description or ('Silinir' if p.clear_description else 'Değişmez') }}</td>
+<td class="right"><form method="post" action="/port-profilleri/{{ p.id }}/sil" data-confirm="{{ p.name }} profili silinsin mi? Switch'lerdeki ayarlar değişmez."><a href="/port-profilleri?duzenle={{ p.id }}#form">Düzenle</a> <button class="link">Sil</button></form></td></tr>{% else %}<tr><td colspan="6">Profil yok.</td></tr>{% endfor %}</tbody></table></div>
+<h2 id="form">{{ 'Profili düzenle' if v.id else 'Yeni profil' }}</h2>
+{% if errors %}<div class="notice bad" role="alert"><strong>Kaydedilemedi</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" class="form" autocomplete="off"><input type="hidden" name="id" value="{{ v.id or '' }}">
+  <label>Ad<input name="name" maxlength="40" required value="{{ v.name or '' }}" placeholder="Yazıcı"></label>
+  <label>Port türü<select name="mode">{% for k, l in [('keep', 'Değişmesin'), ('access', 'Access (tek VLAN)'), ('trunk', 'Trunk (birden çok VLAN)')] %}<option value="{{ k }}" {% if v.mode == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <div class="pair"><label>VLAN {{ tip('Access için portun VLAN numarası, trunk için etiketsiz VLAN. Boş bırakırsanız uygularken sorulur.') }}<input name="vlan" type="number" min="1" max="4094" value="{{ v.vlan or '' }}"></label>
+  <label>Etiketli VLAN'lar (trunk)<input name="tagged" value="{{ (v.tagged or [])|join(',') }}" placeholder="20,30"></label></div>
+  <div class="pair"><label>Port durumu{{ tri('enabled', v.enabled, 'Açık', 'Kapalı') }}</label><label>PoE{{ tri('poe', v.poe, 'Açık', 'Kapalı') }}</label>
+  <label>Hız<select name="speed"><option value="">Değişmesin</option>{% for k, l in [('auto', 'Otomatik'), ('100-full', '100 Mbit/s full'), ('10-full', '10 Mbit/s full')] %}<option value="{{ k }}" {% if v.speed == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label></div>
+  <label>Açıklama<input name="description" maxlength="64" value="{{ v.description or '' }}"></label>
+  <label class="check"><input type="checkbox" name="clear" value="1" {% if v.clear_description %}checked{% endif %}> Açıklama boşsa porttaki eski açıklamayı sil</label>
+  <div class="actions"><button class="btn primary">Kaydet</button>{% if v.id %}<a class="btn" href="/port-profilleri">Vazgeç</a>{% endif %}</div>
+</form>
+{% endblock %}

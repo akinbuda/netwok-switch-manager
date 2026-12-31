@@ -1,0 +1,19 @@
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if search %}
+{% if search.running %}<p class="live" hx-get="/teshis/mac" hx-trigger="load delay:700ms" hx-target="#mac">Aranıyor: {{ search.done }} / {{ search.total }} cihaz okundu</p>
+{% else %}
+{% if search.hits %}
+{% macro rows(items) %}<div class="scroll"><table class="list compact">
+  <thead><tr><th>MAC</th><th>Cihaz</th><th>Port</th><th>VLAN</th><th>Açıklama</th><th>Yorum</th></tr></thead>
+  <tbody>{% for h in items[:200] %}<tr>
+    <td class="mono">{{ h.mac }}</td><td><a class="name" href="/cihaz/{{ h.device_id }}#port={{ h.port|urlencode }}">{{ h.device }}</a></td><td class="mono">{{ h.port }}</td><td>{{ h.vlan or '' }}</td><td>{{ h.description }}</td>
+    <td>{% if h.edge and not h.trunk and h.on_port == 1 %}<strong>Bu porta takılı</strong>{% elif h.edge %}<strong>En yakın nokta</strong>, portta {{ h.on_port }} MAC var{% if h.on_port > 1 %} (arkasında başka switch veya AP olabilir){% endif %}{% else %}<span class="soft">Uplink üzerinden</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>{% if items|length > 200 %}<p class="quiet">İlk 200 satır gösteriliyor ({{ items|length }} satır). Daha çok hane yazın.</p>{% endif %}{% endmacro %}
+{{ rows(search.hits|selectattr('edge')|list) }}
+{% set path = search.hits|rejectattr('edge')|list %}
+{% if path %}<details class="path"><summary>Uplink üzerinden gören cihazlar ({{ path|length }})</summary>{{ rows(path) }}</details>{% endif %}
+{% elif search.total %}<p class="none">"{{ search.query }}" okunan {{ search.total - search.problems|length }} cihazın MAC tablosunda yok. Cihaz kapalıysa veya son 5 dakikada trafik üretmediyse tablodan düşmüş olabilir.</p>
+{% else %}<p class="none">Aranacak cihaz yok. Önce switch'lerinizi ekleyin.</p>{% endif %}
+{% if search.problems %}<details><summary>Okunamayan cihazlar ({{ search.problems|length }})</summary><ul>{% for n, why in search.problems %}<li>{{ n }}: {{ why }}</li>{% endfor %}</ul></details>{% endif %}
+{% endif %}
+{% endif %}

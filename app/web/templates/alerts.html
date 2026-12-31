@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Uyarılar · Switch Aracı{% endblock %}
+{% block main %}
+<div class="head"><h1>Uyarılar</h1>{% if items %}<form method="post" action="/uyarilar/temizle" data-confirm="Uyarı listesi temizlensin mi?"><button class="btn">Listeyi temizle</button></form>{% endif %}</div>
+{% if settings['notify'] %}<p class="quiet"><i class="dot ok"></i> İzleme açık, {{ settings['every'] }} dakikada bir bakılıyor.{% if last %} Son kontrol {{ last.strftime('%H:%M') }}.{% endif %} Program kapalıyken izleme durur. <a href="/ayarlar">Ayarlar</a></p>
+{% else %}<div class="notice warn"><strong>İzleme ve bildirimler kapalı.</strong> Switch'ler kendiliğinden kontrol edilmez. <a href="/ayarlar">Ayarlar sayfasından açın</a></div>{% endif %}
+{% if app_state.alerts.last_error and settings['notify'] %}<div class="notice bad">Windows bildirimi gösterilemedi: {{ app_state.alerts.last_error }}</div>{% endif %}
+{% if items %}<div class="scroll"><table class="list"><thead><tr><th>Zaman</th><th>Uyarı</th></tr></thead><tbody>{% for a in items %}<tr {% if loop.index <= fresh %}class="fresh"{% endif %}><td class="nowrap">{{ a.when }}</td><td><span class="badge {{ 'connected' if a.good else 'auth' if a.kind in ('config', 'backup') else 'unreachable' }}">{{ {'down': 'Ulaşılamıyor', 'up': 'Geri geldi', 'port': 'Port düştü', 'port_up': 'Port bağlandı', 'loop': 'Loop', 'config': 'Ayar değişti', 'backup': 'Yedek'}[a.kind] }}</span> {% if a.device_id in known %}<a class="name" href="/cihaz/{{ a.device_id }}">{{ a.title }}</a>{% else %}<strong>{{ a.title }}</strong>{% endif %}<span class="sub">{{ a.text }}</span></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty"><h2>Uyarı yok</h2><p>Bir switch'e ulaşılamazsa, loop görülürse veya izlenen bir port düşerse burada listelenir.</p></div>{% endif %}
+{% endblock %}

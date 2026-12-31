@@ -1,0 +1,17 @@
+{% if error %}<div class="manage"><div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div><button type="button" class="btn" data-close="port-job">Kapat</button></div>
+{% elif job %}<div class="manage" {% if job.stage == 'running' %}hx-get="/cihaz/{{ d.id }}/port-isi" hx-trigger="load delay:1s" hx-target="#port-job"{% endif %}>
+  <h2>Port {{ job.port }}: {{ job.step }}{{ '…' if job.stage == 'running' }}</h2>
+  {% if job.stage == 'running' %}<p class="quiet">{{ 'Programı kapatmayın, elektrik yeniden verilmeden bitmesin.' if job.kind == 'poe' else 'Ölçüm birkaç saniye sürer.' }}</p>
+  {% else %}{% if job.danger or job.stage == 'failed' %}<div class="notice bad" role="alert">{{ job.text }}</div>{% else %}<p><strong>{{ job.text }}</strong></p>{% endif %}
+  {% if job.wires|length > 1 %}<table class="list compact fit"><thead><tr><th>Tel çifti</th><th>Durum</th><th>Uzaklık</th></tr></thead><tbody>{% for w in job.wires %}<tr><td>{{ w.pair }}</td><td>{{ {'ok': 'Sağlam', 'open': 'Kopuk', 'short': 'Kısa devre', 'mix': 'Karışmış'}.get(w.status, w.raw or 'Bilinmiyor') }}</td><td>{{ '~' ~ w.length ~ ' m' if w.length else '' }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if job.kind == 'cable' and job.wires %}<p class="quiet">Uzaklık yaklaşıktır, 5-10 metre yanılabilir.</p>{% endif %}
+  <div class="actions"><button type="button" class="btn primary" hx-post="/cihaz/{{ d.id }}/port-isi/kapat" hx-target="#port-job">Tamam</button></div>{% endif %}</div>
+{% elif kind %}<form class="manage form" hx-post="/cihaz/{{ d.id }}/port-isi" hx-target="#port-job" hx-disabled-elt="find .go">
+  <input type="hidden" name="tur" value="{{ kind }}"><input type="hidden" name="ad" value="{{ port }}">
+  {% if kind == 'poe' %}<h2>Port {{ port }}: takılı cihaz yeniden başlatılsın mı?</h2><p>Kameranın, telefonun veya access point'in elektriği kesilip yeniden verilir. Switch'in ayarı değişmez.</p>
+  <label>Elektrik kesik kalsın<select name="sure"><option value="5">5 saniye</option><option value="10" selected>10 saniye</option><option value="30">30 saniye</option></select></label>
+  {% else %}<h2>Port {{ port }}: kablo testi yapılsın mı?</h2><p>Switch kabloyu ölçer, kopukluk varsa yaklaşık kaç metrede olduğunu gösterir. <strong>Test sırasında bu portun bağlantısı birkaç saniye kesilebilir.</strong></p>{% endif %}
+  {% for c in cautions %}<p class="caution">{{ c }}</p>{% endfor %}
+  <details><summary>Gönderilecek komutlar</summary><pre class="cli">{{ lines|join('\n') }}</pre></details>
+  <div class="actions"><button class="btn primary go">{{ 'Yeniden başlat' if kind == 'poe' else 'Testi başlat' }}</button><button type="button" class="btn" data-close="port-job">Vazgeç</button></div>
+</form>{% endif %}

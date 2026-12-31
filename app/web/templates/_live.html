@@ -1,0 +1,4 @@
+{% from "_plate.html" import plate %}<p id="live-text">{% if watch.error %}Canlı izleme durdu: {{ watch.error.title }}. Yenile düğmesiyle yeniden başlar.{% elif at %}<i class="dot ok"></i> Canlı, son okuma {{ at }}{% else %}Canlı izleme başlıyor…{% endif %}</p>
+{% if st %}{{ plate(d, st, p.vendor if p else "", loop_report.ports if loop_report else {}) }}
+<table><tbody id="live-rows">{% include "_port_rows.html" %}</tbody></table>
+{% if port %}<div id="live-card">{% include "_port.html" %}</div>{% endif %}{% endif %}

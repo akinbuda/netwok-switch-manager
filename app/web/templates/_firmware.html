@@ -1,0 +1,36 @@
+{% from "_macros.html" import difftable %}{% set u = '/cihaz/' ~ d.id ~ '/firmware' %}{% set j = fw_job %}
+<div class="fw" {% if j and j.running %}hx-get="{{ u }}" hx-trigger="load delay:1s" hx-target="#pane-firmware"{% endif %}>
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if j %}
+  <h2>{{ j.current }} → {{ j.image.version }}</h2>
+  {% if j.running %}<p class="live">{{ j.step }}</p>
+    {% if j.stage == 'upload' %}<progress max="100" value="{{ j.percent }}">%{{ j.percent }}</progress><p class="quiet">Switch bu sırada eski sürümle çalışmayı sürdürür. Programı kapatmayın.</p>
+    {% else %}<p class="caution">Switch'in elektriğini kesmeyin. Açılması 10 dakikayı bulabilir.</p>{% endif %}
+  {% elif j.stage == 'ready' %}<div class="result ok"><h3>Dosya switch'e yüklendi ve denetlendi</h3>
+    <p>Switch hâlâ {{ j.current }} ile çalışıyor. Yeni sürüm ancak yeniden başlatınca devreye girer.</p>
+    <p class="caution">Yeniden başlatınca bu switch'e bağlı her şey (kamera, telefon, internet) birkaç dakika kesilir.</p>
+    <form hx-post="{{ u }}/yeniden-baslat" hx-target="#pane-firmware" hx-disabled-elt="find .bad">
+      <label class="check"><input type="checkbox" name="onay" value="evet" required> Kesintiyi kabul ediyorum</label>
+      <div class="actions"><button class="btn bad">Yeni sürümle yeniden başlat</button><button type="button" class="btn" hx-post="{{ u }}/kapat" hx-target="#pane-firmware">Şimdi değil</button></div></form></div>
+  {% elif j.stage == 'done' %}<div class="notice ok"><strong>{{ j.text }}</strong></div>
+  {% else %}<div class="notice bad" role="alert"><strong>{{ j.error.detail or j.error.title if j.error else j.step }}</strong><p>{{ j.error.hint if j.error else j.text }}</p>{% if j.error and j.error.code == 'admin' %}<div id="admin"><button class="btn" hx-post="/yonetici" hx-target="#admin" hx-confirm="Program kapanıp yönetici olarak yeniden açılacak. Windows onay isteyecek. Devam edilsin mi?">Yönetici olarak yeniden başlat</button></div>{% endif %}</div>{% endif %}
+  {% if j.stage in ('done', 'failed') %}{% if j.diff %}<details open><summary>Yapılandırma farkı</summary>{{ difftable(j.diff) }}</details>{% elif j.stage == 'done' %}<p>Ayarlarda değişiklik yok.</p>{% endif %}<p class="actions"><button class="btn" hx-post="{{ u }}/kapat" hx-target="#pane-firmware">Kapat</button></p>{% endif %}
+{% elif not p.firmware %}
+  <h2>Firmware: {{ st.facts.version or 'okunamadı' }}</h2><p>{{ p.firmware_note or 'Bu marka için güvenli bir güncelleme yöntemi tanımlı değil.' }}</p>
+{% elif plan %}{% set im, up, after = plan %}
+  <h2>{{ st.facts.version }} → {{ im.version }}</h2>
+  <p>{{ p.firmware.keeps }}</p>{% if p.firmware.note %}<p class="caution">{{ p.firmware.note }}</p>{% endif %}{% if im.note %}<p>{{ im.note }}</p>{% endif %}
+  {% if not im.vendor_checked %}<p class="caution">Bu dosya üreticinin özetiyle karşılaştırılmadı. Resmi siteden indirdiğinizden emin olun.</p>{% endif %}
+  <p class="caution">Bu markanın güncelleme komutları gerçek switch'te henüz denenmedi. İlk denemeyi kullanımda olmayan bir switch'te, konsol kablosu takılıyken yapın.</p>
+  <h3>Şimdi gönderilecek</h3><pre class="cli">{{ up|join('\n') }}</pre>
+  <h3>Siz ayrıca onaylayınca gönderilecek</h3><pre class="cli">{{ after|join('\n') }}</pre>
+  <form hx-post="{{ u }}/yukle" hx-target="#pane-firmware" hx-disabled-elt="find .primary"><input type="hidden" name="imaj" value="{{ im.id }}">
+  <div class="actions"><button class="btn primary">Yedekle ve dosyayı yükle</button><button type="button" class="btn" hx-get="{{ u }}" hx-target="#pane-firmware">Vazgeç</button></div></form>
+{% else %}
+  <h2>Firmware: {{ st.facts.version or 'okunamadı' }}</h2>
+  {% for o in offers %}{% if o.state == 'new' %}<div class="result"><h3>Güncelleme mevcut: {{ st.facts.version }} → {{ o.image.version }}</h3><p>Şimdi güncellensin mi? Önce ne yapılacağı gösterilir.</p>
+    <form hx-post="{{ u }}/onizle" hx-target="#pane-firmware"><input type="hidden" name="imaj" value="{{ o.image.id }}"><button class="btn primary">İncele</button></form></div>
+  {% else %}<p><strong>{{ o.image.version }}</strong> ({{ o.image.file }}): {{ o.text }}</p>{% endif %}{% else %}
+  <p>{{ st.facts.model or 'Bu model' }} için eklenmiş dosya yok. Dosyayı üreticinin sitesinden indirip <a href="/firmware">Firmware</a> sayfasından ekleyin.</p>{% endfor %}
+{% endif %}
+</div>

@@ -1,0 +1,6 @@
+<fieldset class="choices"><legend>Yönetim IP'si ne olsun?</legend>
+  <label class="choice"><input type="radio" name="yonetim" value="kalsin" checked> Kalsın<span>Switch düz çalışır, siz uzaktan bağlanmaya devam edersiniz. Önerilir.</span></label>
+  <label class="choice"><input type="radio" name="yonetim" value="dhcp"> Sabit IP'yi kaldır, DHCP'den alsın<span>Konsol kablosu gerekmez. Switch adresini ağdaki DHCP sunucusundan alır, program onu yeni adresinde bulup bağlanır.</span></label>
+  <label class="choice"><input type="radio" name="yonetim" value="kaldir" {% if not d.serial %}disabled{% endif %}> IP'yi tamamen sil<span>{{ "SSH, Telnet ve web erişimi kesilir. Sonraki ayarlar için konsol kablosu gerekir." if d.serial else "Switch'e ağdan bir daha ulaşılamaz, bu yüzden yalnızca konsol kablosuyla bağlıyken yapılabilir." }}</span></label>
+</fieldset>
+<label class="check"><input type="checkbox" name="ac" value="1" checked> Kapalı portları da aç</label>

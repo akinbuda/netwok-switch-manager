@@ -1,0 +1,498 @@
+id: cisco_ios
+vendor: Cisco
+label: Cisco Catalyst (IOS / IOS-XE)
+verified: simulator
+netmiko_type: cisco_ios
+factory_login: 'Fabrika ayarında konsolda şifre sorulmaz. Alanları boş bırakın.'
+session:
+  prompt: '^\S+?(?:\([\w\-/]+\))?[#>]$'
+  config_prompt: '\([\w\-/]+\)#$'
+  config_enter: [configure terminal]
+  config_exit: end
+  enable: true
+  more: '--More--.*'
+detect: { command: show version, regex: 'Cisco (?:IOS|Internetwork)' }
+facts:
+  commands: [show version]
+  hostname: '^hostname (\S+)'
+  model: '^[Cc]isco\s+(\S+).*(?:processor|bytes of memory)'
+  version: 'Version\s+([^\s,]+)'
+  serial: '^(?:System serial number\s*:|Processor board ID)\s*(\S+)'
+  mac: '^Base ethernet MAC Address\s*:\s*(\S+)'
+parse:
+  config: show running-config
+  status: show interfaces status
+  status_row: '^(?P<port>[A-Z][a-z]+\d+(?:/\d+)+)\s.*?\b(?P<link>connected|notconnect|disabled|err-disabled|inactive|sfpAbsent)\s(?:\s*\S+\s+(?P<speed>\S+\s+\S+))?'
+  port_alias: { TenGigabitEthernet: Te, TwentyFiveGigE: Twe, FortyGigabitEthernet: Fo, TwoGigabitEthernet: Tw, FiveGigabitEthernet: Fi, GigabitEthernet: Gi, FastEthernet: Fa }
+  vlan_table: show vlan brief
+  vlan_row: '^(?P<id>\d+)\s+(?P<name>\S+)\s+(?:active|suspended)\b'
+  vlan_list: '^vlan ([\d,\-]+)$'
+  vlan_header: '^vlan (\d+)$'
+  vlan_name: '^name (.+)$'
+  interface_header: '^interface ((?:FastEthernet|GigabitEthernet|TwoGigabitEthernet|FiveGigabitEthernet|TenGigabitEthernet|TwentyFiveGigE|FortyGigabitEthernet)\d+(?:/\d+)+)$'
+  mode: '^switchport mode (access|trunk)'
+  access_vlan: '^switchport access vlan (\d+)$'
+  trunk_native: '^switchport trunk native vlan (\d+)$'
+  trunk_allowed: '^switchport trunk allowed vlan (.+)$'
+  default_mode: access
+  trunk_default: all
+  svi_header: '^interface Vlan(\d+)$'
+  gateway: '^ip (?:default-gateway|route 0\.0\.0\.0 0\.0\.0\.0) (\d\S+)'
+  special: '^(?:channel-group \d+.*|no switchport)$'
+options:
+  trunk_encap:
+    label: Trunk kapsülleme komutu
+    help: Eski 3560/3750 gibi modeller trunk'tan önce "encapsulation dot1q" ister. Yenilerde bu komut yoktur.
+    default: none
+    choices:
+      none: { label: Komut gönderme }
+      dot1q: { label: 'switchport trunk encapsulation dot1q', evidence: '^ switchport trunk encapsulation dot1q' }
+  gateway_cmd:
+    label: Ağ geçidi komutu
+    default: gateway
+    choices:
+      gateway: { label: 'ip default-gateway 10.0.0.1 (L2 switch)', evidence: '^ip default-gateway ' }
+      route: { label: 'ip route 0.0.0.0 0.0.0.0 10.0.0.1 (L3 switch)', evidence: '^ip (?:routing$|route 0\.0\.0\.0 )' }
+answers:
+  - { expect: '\[confirm\]', send: '' }
+  - { expect: '\[yes/no\]\s*:?', send: 'no' }
+errors:
+  - '^\s*%\s*(?:Invalid|Incomplete|Ambiguous|Unknown|Bad|Unrecognized)'
+  - 'Command rejected|command authorization failed'
+commands:
+  port_security: |
+    interface {{ port }}
+    {% if enabled %}
+    switchport port-security maximum {{ max }}
+    switchport port-security violation restrict
+    switchport port-security mac-address sticky
+    switchport port-security
+    {% else %}
+    no switchport port-security
+    no switchport port-security mac-address sticky
+    no switchport port-security violation
+    no switchport port-security maximum
+    {% endif %}
+    exit
+  dhcp_guard: |
+    {% if enabled %}
+    {% for p in trust_add %}
+    interface {{ p }}
+    ip dhcp snooping trust
+    exit
+    {% endfor %}
+    {% for p in trust_del %}
+    interface {{ p }}
+    no ip dhcp snooping trust
+    exit
+    {% endfor %}
+    no ip dhcp snooping information option
+    ip dhcp snooping vlan {{ vlans | dash }}
+    ip dhcp snooping
+    {% else %}
+    no ip dhcp snooping
+    no ip dhcp snooping vlan {{ vlans | dash }}
+    {% for p in state.dhcp_trusted %}
+    interface {{ p }}
+    no ip dhcp snooping trust
+    exit
+    {% endfor %}
+    {% endif %}
+  lag_create: |
+    {% for p in ports %}
+    interface {{ p.name }}
+    channel-group {{ group }} mode active
+    exit
+    {% endfor %}
+  lag_delete: no interface {{ name }}
+  user_delete: no username {{ username }}
+  snmp_add: snmp-server community {{ community }} RO
+  snmp_delete: no snmp-server community {{ community }}
+  hostname: hostname {{ name }}
+  vlan_create: |
+    vlan {{ vlan }}
+    name {{ name }}
+    exit
+  vlan_delete: no vlan {{ vlan }}
+  port_access: |
+    interface {{ port }}
+    switchport mode access
+    switchport access vlan {{ vlan }}
+    exit
+  port_trunk: |
+    interface {{ port }}
+    {% if opt.trunk_encap == 'dot1q' and cur.mode != 'trunk' %}
+    switchport trunk encapsulation dot1q
+    {% endif %}
+    switchport trunk native vlan {{ native }}
+    switchport trunk allowed vlan {{ allowed | dash }}
+    switchport mode trunk
+    exit
+  port_description: |
+    interface {{ port }}
+    {{ 'description ' ~ text if text else 'no description' }}
+    exit
+  port_admin: |
+    interface {{ port }}
+    {{ 'no shutdown' if enabled else 'shutdown' }}
+    exit
+  port_poe: |
+    interface {{ port }}
+    power inline {{ 'auto' if enabled else 'never' }}
+    exit
+  port_speed: |
+    interface {{ port }}
+    speed {{ speed.split('-')[0] }}
+    duplex {{ speed.split('-')[-1] }}
+    exit
+  dns: ip name-server {{ server }}
+  ntp: ntp server {{ server }}
+  user: username {{ username }} privilege 15 secret {{ password }}
+  ssh: |
+    {% if 'ip domain' not in state.config %}
+    ip domain-name yerel.lan
+    {% endif %}
+    crypto key generate rsa modulus 2048
+    ip ssh version 2
+    {% if 'aaa new-model' not in state.config %}
+    line vty 0 4
+    login local
+    exit
+    {% endif %}
+  mgmt_dhcp: |
+    interface Vlan{{ vlan }}
+    ip address dhcp
+    exit
+  mgmt_ip: |
+    {% set gw = 'ip route 0.0.0.0 0.0.0.0' if opt.gateway_cmd == 'route' else 'ip default-gateway' %}
+    {% if gateway and gateway != old_gateway %}
+    {% if old_gateway and opt.gateway_cmd == 'route' %}
+    no {{ gw }} {{ old_gateway }}
+    {% endif %}
+    {{ gw }} {{ gateway }}
+    {% endif %}
+    {% if not same_ip %}
+    interface Vlan{{ vlan }}
+    no shutdown
+    ip address {{ ip }} {{ mask }}
+    {% endif %}
+  mgmt_remove: |
+    interface Vlan{{ vlan }}
+    no ip address
+    exit
+save:
+  command: write memory
+  answers:
+    - { expect: '\[confirm\]', send: '' }
+  success: '\[OK\]'
+diag:
+  arp: 'show ip arp'
+  macs:
+    command: [show mac address-table, show mac-address-table]
+    row:
+      - '^\s*\*?\s*(?P<vlan>\d+)\s+(?P<mac>[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\s+(?:dynamic|static)\b.*?\s(?P<port>[A-Z][A-Za-z\-]*\d[\d/]*)\s*$'
+      - '^(?P<mac>[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\s+(?:dynamic|static)\s+(?P<vlan>\d+)\s+(?P<port>\S+)'
+  lldp:
+    command: show lldp neighbors detail
+    split: '^(?:Local Intf: (?P<port>\S+)\s+(?:Local Intf service instance:.*\s+)?)?Chassis id:'
+    fields:
+      chassis: '^Chassis id: (.+)$'
+      remote_port: '^Port id: (.+)$'
+      name: '^System Name: (.+)$'
+      model: '^System Description:\s*\n(.+)$'
+      ip: '^\s+IP: (\S+)'
+  cdp:
+    command: show cdp neighbors detail
+    split: '^Device ID:'
+    fields:
+      name: '^Device ID:\s*(.+)$'
+      port: '^Interface: ([^,\s]+)'
+      remote_port: 'Port ID \(outgoing port\): (.+)$'
+      model: '^Platform: ([^,]+)'
+      ip: 'IP(?:v4)? address: (\S+)'
+  errors:
+    command: show interfaces
+    split: '^(?P<port>\S+) is .*line protocol is'
+    fields:
+      rx: '(\d+) input errors'
+      crc: '(\d+) CRC'
+      tx: '(\d+) output errors'
+      drops: 'Total output drops: (\d+)'
+  traffic:
+    command: show interfaces
+    split: '^(?P<port>\S+) is .*line protocol is'
+    fields: { rx: '\d+ packets input, (\d+) bytes', tx: '\d+ packets output, (\d+) bytes' }
+loop:
+  stp:
+    command: show spanning-tree
+    row: '^\s*(?P<port>[A-Z]\S*\d)\s+(?P<role>Root|Desg|Altn|Back|Mstr)\s+(?P<status>[A-Z]{3})'
+  err_down:
+    command: show interfaces status err-disabled
+    row: '^\s*(?P<port>\S+\d)\s+.*?err-disabled\s+(?P<cause>\S+)'
+  counters:
+    command: show interfaces counters
+    row: '^\s*(?P<port>[A-Z]\S*\d)\s+\d+\s+\d+\s+\d+\s+(?P<bcast>\d+)\s*$'
+  log: show logging
+  clear_log: clear logging
+strip:
+  - { title: erişim listesi (ACL), match: '^(?:ip|mac) access-group \S+(?: \w+)?$', undo: 'no {{ line }}' }
+  - { title: port güvenliği, match: '^switchport port-security$', undo: no switchport port-security, covers: '^switchport port-security ' }
+  - { title: port yalıtımı, match: '^switchport protected$', undo: no switchport protected }
+  - { title: ses VLAN'ı, match: '^switchport voice vlan \S+$', undo: no switchport voice vlan }
+factory:
+  # VLAN'lar ayrı dosyada tutulur; dosya yoksa hata önemsizdir.
+  commands: [write erase, '-delete /force flash:vlan.dat', reload]
+  answers:
+    - { expect: '\[yes/no\]\s*:?', send: 'no' }
+    - { expect: '\[confirm\]', send: '' }
+# Koruma sekmesi. Komutlar gerçek cihazda doğrulanmadı.
+features:
+  - id: stp
+    off_line: '^no spanning-tree vlan '
+    default: "on"
+    enable: spanning-tree vlan {{ vlans|join(',') }}
+    disable: no spanning-tree vlan {{ vlans|join(',') }}
+  - id: storm
+    per: port
+    on_line: '^\s+storm-control broadcast level '
+    enable: |
+      {% for p in ports %}
+      interface {{ p }}
+      storm-control broadcast level 10
+      exit
+      {% endfor %}
+    disable: |
+      {% for p in ports %}
+      interface {{ p }}
+      no storm-control broadcast level
+      exit
+      {% endfor %}
+  - { id: lldp, on_line: '^lldp run', enable: lldp run, disable: no lldp run }
+  - { id: igmp, off_line: '^no ip igmp snooping\s*$', default: "on", enable: ip igmp snooping, disable: no ip igmp snooping }
+poe:
+  total: '^\d\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s*$|^Available:([\d.]+)'
+  used: '^\d\s+[\d.]+\s+([\d.]+)\s+[\d.]+\s*$'
+  tables:
+    - command: show power inline
+      row: '^(?P<port>[A-Z][a-z]\S*\d)\s+(?P<admin>auto|static|never|off)\s+(?P<status>on|off|faulty|power-deny|err-disabled)\s+(?P<watt>[\d.]+)\s+.*?\s(?P<cls>\d|n/a)\s+(?P<limit>[\d.]+)\s*$'
+# Firmware. Komutlar üretici belgelerindeki yazıma göredir, gerçek cihazda doğrulanmadı.
+firmware:
+  ext: [.bin]
+  space: { command: 'dir flash:', regex: '\((\d+) bytes free\)' }
+  upload: copy tftp://{{ server }}/{{ file }} flash:{{ file }}
+  verify: verify /md5 flash:{{ file }}
+  verified: '=\s*{{ md5 }}'
+  activate: [configure terminal, no boot system, 'boot system flash:{{ file }}', end, write memory]
+  reboot: reload
+  answers:
+    - { expect: 'Destination filename \[[^\]]*\]\?', send: '' }
+    - { expect: '\[confirm\]', send: '' }
+    - { expect: '\[yes/no\]\s*:?', send: 'no' }
+  keeps: Eski yazılım dosyası switch'te silinmez.
+  note: Yığın (stack) halindeki ve IOS-XE çalışan modellerde (3650, 3850, 9000) kullanmayın.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'Port-channel{}', header: '^interface Port-channel(\d+)$', member: '^channel-group (\d+)' }
+accounts: { users: '^username (\S+)', snmp: '^snmp-server community (?P<name>\S+).*$' }
+reboot:
+  command: reload
+  answers:
+    - { expect: '\[yes/no\]\s*:?', send: 'no' }
+    - { expect: '\[confirm\]', send: '' }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_on: '^switchport port-security$', port_max: '^switchport port-security maximum (\d+)', dhcp_on: '^ip dhcp snooping$', trust: '^ip dhcp snooping trust$' }
+cable:
+  start: ['test cable-diagnostics tdr interface {{ port }}']
+  wait: 8
+  show: show cable-diagnostics tdr interface {{ port }}
+  row: 'Pair (?P<pair>[A-D])\s+(?P<length>\d+|N/A)\s*(?:\+/-\s*\d+\s*)?(?:meters)?\s+(?:Pair [A-D]|N/A)\s+(?P<status>\S.*?)\s*$'
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  voice:
+    add: |
+      interface {{ port }}
+      switchport voice vlan {{ vlan }}
+      exit
+    remove: |
+      interface {{ port }}
+      no switchport voice vlan
+      exit
+    each: ['^interface (?P<port>\S+) > switchport voice vlan (?P<vlan>\d+)$']
+  isolate:
+    add: |
+      interface {{ port }}
+      switchport protected
+      exit
+    remove: |
+      interface {{ port }}
+      no switchport protected
+      exit
+    each: ['^interface (?P<port>\S+) > switchport protected$']
+    hide: [uplink]
+  mirror:
+    add: |
+      {% if old %}
+      no monitor session 1
+      {% endif %}
+      monitor session 1 source interface {{ source }} both
+      monitor session 1 destination interface {{ dest }}
+    remove: |
+      no monitor session 1
+    each: ['^monitor session 1 source interface (?P<source>\S+)']
+    also: ['^monitor session 1 destination interface (?P<dest>\S+)']
+  priority:
+    add: |
+      interface {{ port }}
+      mls qos cos {{ level }}
+      exit
+    remove: |
+      interface {{ port }}
+      no mls qos cos
+      exit
+    each: ['^interface (?P<port>\S+) > mls qos cos (?P<level>\d)$']
+    note: 'IOS-XE modellerde (9200, 9300, 3850) bu komut yoktur, cihaz reddeder ve hiçbir şey değişmez.'
+  root:
+    add: |
+      spanning-tree vlan 1-4094 priority {{ priority }}
+    remove: |
+      no spanning-tree vlan 1-4094 priority
+    each: ['^spanning-tree vlan 1-4094 priority (?P<priority>\d+)']
+  edge:
+    add: |
+      interface {{ port }}
+      spanning-tree portfast
+      spanning-tree bpduguard enable
+      exit
+    remove: |
+      interface {{ port }}
+      no spanning-tree portfast
+      no spanning-tree bpduguard
+      exit
+    each: ['^interface (?P<port>\S+) > spanning-tree portfast(?: edge)?$']
+    also: ['^interface <<port>> > spanning-tree bpduguard enable$']
+    note: 'Kapanan port kendiliğinden açılmaz. Yanlış kabloyu çıkarıp portu kapatıp açın.'
+  svi:
+    add: |
+      interface Vlan{{ vlan }}
+      ip address {{ address_ip }} {{ address_mask }}
+      no shutdown
+      exit
+    remove: |
+      no interface Vlan{{ vlan }}
+  routing:
+    add: |
+      ip routing
+    remove: |
+      no ip routing
+    each: ['^ip routing$']
+  route:
+    add: |
+      {% if old %}
+      no ip route {{ net_ip }} {{ net_mask }} {{ old.via }}
+      {% endif %}
+      ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    remove: |
+      no ip route {{ net_ip }} {{ net_mask }} {{ via }}
+    each: ['^ip route (?!0\.0\.0\.0 )(?P<net_ip>\S+) (?P<net_mask>\S+) (?P<via>\d\S+)']
+  dhcp:
+    add: |
+      {% if old %}
+      no ip dhcp pool VLAN{{ vlan }}
+      {% endif %}
+      {% for a, b in skips %}
+      no ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+      {% for a, b in spans %}
+      ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+      ip dhcp pool VLAN{{ vlan }}
+      network {{ src_ip }} {{ src_mask }}
+      default-router {{ gw }}
+      dns-server {{ dns }}
+      exit
+    remove: |
+      no ip dhcp pool VLAN{{ vlan }}
+      {% for a, b in skips %}
+      no ip dhcp excluded-address {{ a }} {{ b }}
+      {% endfor %}
+    each: ['^ip dhcp pool VLAN(?P<vlan>\d+)$']
+    also: ['^ip dhcp pool VLAN<<vlan>> > network \S+']
+    may: ['^ip dhcp pool VLAN<<vlan>> > dns-server (?P<dns>\S+)']
+  relay:
+    add: |
+      interface Vlan{{ vlan }}
+      ip helper-address {{ server }}
+      exit
+    remove: |
+      interface Vlan{{ vlan }}
+      no ip helper-address {{ server }}
+      exit
+    each: ['^interface Vlan(?P<vlan>\d+) > ip helper-address (?P<server>\d\S+)$']
+  block:
+    add: |
+      {% if had %}
+      interface Vlan{{ vlan }}
+      no ip access-group SA_VLAN{{ vlan }} in
+      exit
+      no ip access-list extended SA_VLAN{{ vlan }}
+      {% endif %}
+      ip access-list extended SA_VLAN{{ vlan }}
+      {% for r in rules %}
+      deny ip {{ src_ip }} {{ src_wild }} {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      permit ip any any
+      exit
+      interface Vlan{{ vlan }}
+      ip access-group SA_VLAN{{ vlan }} in
+      exit
+    remove: |
+      interface Vlan{{ vlan }}
+      no ip access-group SA_VLAN{{ vlan }} in
+      exit
+      no ip access-list extended SA_VLAN{{ vlan }}
+      {% if rules %}
+      ip access-list extended SA_VLAN{{ vlan }}
+      {% for r in rules %}
+      deny ip {{ src_ip }} {{ src_wild }} {{ r.ip }} {{ r.wild }}
+      {% endfor %}
+      permit ip any any
+      exit
+      interface Vlan{{ vlan }}
+      ip access-group SA_VLAN{{ vlan }} in
+      exit
+      {% endif %}
+    each: ['^ip access-list extended SA_VLAN(?P<vlan>\d+) > (?:\d+ )?deny\s+ip \S+ \S+ (?:(?P<net_ip>\d\S+) (?P<net_wild>\d\S+)|host (?P<net_host>\S+))$']
+    also: ['^interface Vlan<<vlan>> > ip access-group SA_VLAN<<vlan>> in$']
+  radius:
+    add: |
+      aaa new-model
+      aaa authentication login default local
+      aaa authorization exec default local
+      aaa authentication dot1x default group radius
+      radius server SA{{ slot }}
+      address ipv4 {{ server }} auth-port 1812 acct-port 1813
+      key {{ secret }}
+      exit
+    remove: |
+      no radius server SA{{ slot }}
+    each: ['^radius server SA(?P<slot>\d+) > address ipv4 (?P<server>\S+)']
+    note: 'Switch girişini yerel kullanıcılara bağlayan satırlar da eklenir. Yalnızca enable şifresiyle girilen switch''te önce yerel bir yönetici ekleyin.'
+  dot1x:
+    add: |
+      dot1x system-auth-control
+      interface {{ port }}
+      switchport mode access
+      authentication port-control auto
+      dot1x pae authenticator
+      exit
+    remove: |
+      interface {{ port }}
+      no authentication port-control
+      no dot1x pae
+      exit
+    each: ['^interface (?P<port>\S+) > dot1x pae authenticator$']
+  syslog:
+    add: |
+      logging host {{ server }}
+    remove: |
+      no logging host {{ server }}
+    each: ['^logging (?:host )?(?P<server>\d+\.\d+\.\d+\.\d+)']

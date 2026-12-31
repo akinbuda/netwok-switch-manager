@@ -1,0 +1,22 @@
+{% if wizard %}{% from "_macros.html" import steps %}{{ steps(4 if fp and fp.plan else 3, true) }}{% endif %}
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>
+{% elif fp.blockers %}<div class="notice bad" role="alert"><strong>Bu switch şu an düz switch yapılamaz</strong><ul>{% for b in fp.blockers %}<li>{{ b }}</li>{% endfor %}</ul></div>
+{% else %}
+{% if fp.manual %}<div class="notice warn"><strong>Elle bakmanız gereken satırlar</strong>
+  <p>Program bunları tanımıyor, bu yüzden silmez. Bazı cihazların trafiğini engelliyor olabilirler.</p><pre class="cli">{{ fp.manual|map('mask')|join('\n') }}</pre></div>{% endif %}
+{% if not fp.plan or not fp.plan.commands %}<div class="notice"><strong>Switch zaten düz çalışıyor</strong><p>Gönderilecek komut yok.</p></div>
+{% else %}
+<section class="draft">
+  <h2>Yapılacaklar</h2>
+  <ol><li>Çalışan ayarın yedeğini al</li>{% for t in fp.summary %}<li>{{ t }}</li>{% endfor %}<li>Yeniden bağlanıp sonucu doğrula</li></ol>
+  {% for w in fp.warnings %}<p class="caution">{{ w }}</p>{% endfor %}
+  <details><summary>Gönderilecek komutlar ({{ fp.commands|length }})</summary><pre class="cli">{{ fp.commands|map('mask')|join('\n') }}</pre>
+    <p>Siz onaylayınca kalıcı kayıt için: <code>{{ fp.plan.save }}</code></p></details>
+  <form hx-post="/cihaz/{{ d.id }}/aptal/uygula" hx-target="{{ '#setup-plan' if wizard else '#device-body' }}" hx-disabled-elt="find .primary">
+    <input type="hidden" name="onay" value="{{ fp.plan.digest }}"><input type="hidden" name="yonetim" value="{{ 'dhcp' if fp.dhcp else 'kalsin' if fp.keep_ip else 'kaldir' }}">
+    {% if fp.open_ports %}<input type="hidden" name="ac" value="1">{% endif %}{% if wizard %}<input type="hidden" name="sihirbaz" value="1">{% endif %}
+    {% if fp.dhcp %}<label class="check"><input type="checkbox" name="anladim" value="1" required> Switch'in IP adresinin değişeceğini ve bağlantının kopacağını anladım</label>{% elif not fp.keep_ip %}<label class="check"><input type="checkbox" name="anladim" value="1" required> SSH ve Telnet erişiminin kesileceğini, geri dönmek için konsol kablosu veya fabrika sıfırlaması gerektiğini anladım</label>{% endif %}
+    <button class="btn primary"><span class="idle">Yedekle ve düz switch yap</span><span class="busy">Uygulanıyor ve doğrulanıyor, 1-2 dakika sürebilir. Kabloyu çıkarmayın…</span></button></form>
+  <p class="quiet">Kalıcı kaydetme bundan sonra ayrıca sorulur.</p>
+</section>
+{% endif %}{% endif %}

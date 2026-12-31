@@ -1,0 +1,19 @@
+{% if p.features %}
+<div class="guard-head"><p>Ağı loop ve yayın fırtınasından koruyan ayarlar. Düğmeler değişikliği yalnızca listeye ekler; komutları görüp onaylamadan hiçbir şey gönderilmez.</p>
+{% set missing = namespace(n=0) %}{% for f in p.features if about[f.id].recommended and st.features.get(f.id) != 'on' %}{% set missing.n = missing.n + 1 %}{% endfor %}
+{% if missing.n %}<button type="button" class="btn primary" hx-post="/cihaz/{{ d.id }}/koruma" hx-vals='{"feature": "onerilen"}' hx-target="#changes">Önerilen korumaları aç</button>{% endif %}</div>
+<ul class="guards">{% for f in p.features %}{% set a = about[f.id] %}{% set now = st.features.get(f.id, 'unknown') %}
+  <li><div><h3>{{ a.title }} <span class="badge {{ {'on': 'connected', 'off': 'unreachable' if a.recommended else 'unknown', 'part': 'auth'}.get(now, 'unknown') }}">{{ {'on': 'Açık', 'off': 'Kapalı', 'part': 'Kısmen açık'}.get(now, 'Durumu okunamadı') }}</span></h3>
+    <p>{{ a.what }}</p><p><strong>Ne zaman:</strong> {{ a.when }}</p>
+    {% if now != 'on' %}<p><strong>Dikkat:</strong> {{ a.on_note }} {{ f.note }}</p>{% endif %}</div>
+    <div class="actions">{% if now != 'on' %}<button type="button" class="btn" hx-post="/cihaz/{{ d.id }}/koruma" hx-vals='{"feature": "{{ f.id }}", "enabled": "true"}' hx-target="#changes" aria-label="{{ a.title }}: aç">{{ 'Tamamını aç' if now == 'part' else 'Aç' }}</button>{% endif %}
+    {% if now != 'off' %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/koruma" hx-vals='{"feature": "{{ f.id }}", "enabled": "false"}' hx-target="#changes" aria-label="{{ a.title }}: kapat">Kapat</button>{% endif %}</div></li>{% endfor %}</ul>
+{% else %}<p class="quiet">{{ p.label }} için koruma komutları henüz tanımlı değil.</p>{% endif %}
+{% if 'dhcp_guard' in p.commands %}{% set on = st.dhcp_guard == 'on' %}
+<form class="block" hx-post="/cihaz/{{ d.id }}/dhcp-koruma" hx-target="#changes">
+  <h2>Sahte DHCP koruması <span class="badge {{ 'connected' if on else 'unknown' }}">{{ {'on': 'Açık', 'off': 'Kapalı'}.get(st.dhcp_guard, 'Durumu okunamadı') }}</span></h2>
+  <p>Birisi ağa modem veya router takıp yanlış IP dağıtırsa engeller. Yalnızca seçtiğiniz portlardan IP dağıtılabilir.</p>
+  <p class="caution">Modeminizin, router'ınızın veya DHCP sunucunuzun olduğu portu mutlaka seçin. Sunucu başka bir switch'in arkasındaysa ona giden portu seçin. Yanlış seçerseniz kimse IP alamaz.</p>
+  <fieldset class="members"><legend>IP dağıtabilecek portlar</legend>{% for x in st.links() %}{% set yes = x.name in st.dhcp_trusted if on else (x.mode.value == 'trunk' or x.tagged) %}<label class="mem pickable {{ 'u' if yes }}"><input type="checkbox" name="guven" value="{{ x.name }}" {% if yes %}checked{% endif %}> {{ x.name }}</label>{% endfor %}</fieldset>
+  <div class="actions"><button class="btn primary">{{ 'Seçimi listeye ekle' if on else 'Açmayı listeye ekle' }}</button>{% if st.dhcp_guard != 'off' %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/dhcp-koruma" hx-vals='{"kapat": "1"}' hx-params="kapat" hx-target="#changes">Kapatmayı listeye ekle</button>{% endif %}</div>
+</form>{% endif %}

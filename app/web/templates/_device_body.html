@@ -1,0 +1,182 @@
+{% from "_macros.html" import badge, tip, problem %}{% from "_plate.html" import hero %}
+{% if request.headers.get('hx-request') %}{% include "_status.html" %}{% endif %}
+<div class="head">
+  <div><h1>{{ d.name }}</h1>
+    <p class="meta">{{ badge(d.status, status_labels[d.status]) }} {% if d.unsaved %}<span class="badge auth">Kalıcı kaydedilmedi</span>{% endif %} <span>{{ p.label if p else 'Marka profili bulunamadı' }}</span> <span class="mono">{{ d.address }}</span></p></div>
+  <div class="actions">
+    {% if can_reboot %}<button class="btn" hx-post="/cihaz/{{ d.id }}/sim-yeniden-baslat" hx-target="#device-body" hx-disabled-elt="this">Sahte cihazı yeniden başlat</button>{% endif %}
+    {% if st and not d.pending and not p.read_only %}<a class="btn" href="/kurulum/{{ d.id }}">Temel kurulum</a>{% endif %}
+    <a class="btn" href="/cihaz/{{ d.id }}/duzenle">Düzenle</a>
+    {% if st and not d.pending and p.reboot %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/yeniden-baslat" hx-target="#reboot">Switch'i yeniden başlat</button>{% endif %}
+    {% if st and not d.pending %}<button class="btn" id="loop-check" hx-post="/cihaz/{{ d.id }}/teshis" hx-target="#pane-diag" hx-disabled-elt="this"><span class="idle">Loop kontrolü</span><span class="busy">Portlar izleniyor…</span></button>{% endif %}
+    <button class="btn primary" hx-post="/cihaz/{{ d.id }}/baglan" hx-target="#device-body" hx-disabled-elt="this"><span class="idle">{{ 'Yenile' if st else 'Bağlan' }}</span><span class="busy">Cihaz okunuyor…</span></button>
+  </div>
+</div>
+<div id="reboot" aria-live="polite"></div>
+{% if live.error and not d.pending %}{{ problem(live.error, d) }}{% endif %}
+{% if not st %}<div id="changes">{% include "_changes.html" %}</div>{% endif %}
+{% if st %}
+{% for w in st.warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
+{% if live.weak_ssh %}<div class="notice warn"><strong>Bu cihaz eski SSH şifrelemesi kullanıyor</strong> ({{ live.weak_ssh|join(', ') }}). Bağlantı çalışır, ancak mümkünse cihaz yazılımını güncelleyin.</div>{% endif %}
+{% if p and p.verified != 'field' %}<p class="quiet">Bu profil {{ 'simülatörde test edildi, gerçek cihazda' if p.verified == 'simulator' else 'gerçek cihazda' }} henüz doğrulanmadı.</p>{% endif %}
+
+{% if p.read_only %}<div class="notice warn"><strong>Bu marka salt okunur desteklenir.</strong> Portlar, yapılandırma, yedek ve teşhis okunur, ayar değiştirilemez.</div>{% endif %}
+
+{{ hero(d, st, p.vendor if p else "", loop_report) }}
+{% if not d.pending %}<p id="live" class="quiet" data-url="/cihaz/{{ d.id }}/canli" role="status">Canlı izleme başlıyor…</p>{% endif %}
+<div id="port-info" data-url="/cihaz/{{ d.id }}/port" aria-live="polite"><p class="quiet">Bir porta tıklayın: PoE, hız, VLAN, takılı cihaz ve hata bilgisi burada açılır.</p></div>
+<div id="port-job" aria-live="polite">{% if app_state.port_jobs.job(d.id) %}{% set job = app_state.port_jobs.job(d.id) %}{% include "_portjob.html" %}{% endif %}</div>
+
+<dl class="facts">
+  <div><dt>Cihaz adı</dt><dd>{{ st.facts.hostname or 'Okunamadı' }}</dd></div>
+  {% for v, ips in st.svis.items() if ips %}<div><dt>Yönetim IP (VLAN {{ v }})</dt><dd>{{ ips|join(', ') }}</dd></div>{% endfor %}
+  {% if st.gateway %}<div><dt>Ağ geçidi</dt><dd>{{ st.gateway }}</dd></div>{% endif %}
+  <div><dt>Model</dt><dd>{{ st.facts.model or 'Okunamadı' }}</dd></div>
+  <div><dt>Yazılım</dt><dd>{{ st.facts.version or 'Okunamadı' }}</dd></div>
+  {% if st.facts.serial %}<div><dt>Seri no</dt><dd>{{ st.facts.serial }}</dd></div>{% endif %}
+  {% if st.poe %}{% set total, used = st.poe_budget %}<div><dt>PoE gücü</dt><dd>{% if total %}{{ '%.0f'|format(used or 0) }} / {{ '%.0f'|format(total) }} W{% else %}{{ st.poe.values()|selectattr('status', 'equalto', 'delivering')|list|length }} port veriyor{% endif %}</dd></div>{% endif %}
+  <div><dt>Okunma</dt><dd>{{ st.read_at.strftime('%H:%M:%S') }}</dd></div>
+</dl>
+
+<div id="changes">{% include "_changes.html" %}</div>
+
+<div class="tabs" role="tablist">
+  {% for id, label in [('ports', 'Portlar'), ('vlans', "VLAN'lar"), ('lag', 'Port grubu'), ('extras', 'Gelişmiş ayarlar'), ('diag', 'Teşhis ve loop'), ('traffic', 'Trafik'), ('guard', 'Koruma'), ('profile', 'Port profili'), ('basic', 'Temel ayarlar'), ('access', 'Kullanıcı ve SNMP'), ('flat', 'Aptal mod ve sıfırlama'), ('firmware', 'Firmware'), ('backups', 'Yedekler'), ('dialect', 'Komut lehçesi'), ('config', 'Yapılandırma')] if not (p.read_only and id in ('lag', 'extras', 'access', 'guard', 'profile', 'basic', 'flat', 'dialect')) %}
+  <button role="tab" type="button" id="tab-{{ id }}" aria-controls="pane-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>{% endfor %}
+</div>
+<section id="pane-ports" role="tabpanel" aria-labelledby="tab-ports">
+  {% if not p.read_only and not d.pending %}<p class="actions"><button type="button" class="btn primary" id="edit-ports" hx-get="/cihaz/{{ d.id }}/port-ayar" hx-include="#port-rows [name=sec]:checked" hx-target="#port-form">Seçili portları düzenle</button> <button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/kopyala" hx-target="#port-form">Port ayarını kopyala</button> <span class="quiet" id="picked-count">Tablodan port işaretleyin</span></p>
+  <div id="port-form" aria-live="polite"></div>{% endif %}
+  <div class="scroll"><table class="list compact">
+    <thead><tr>{% if not p.read_only %}<th><input type="checkbox" id="all-ports" aria-label="Bütün portları seç"></th>{% endif %}<th>Port</th><th>Bağlantı</th><th>Tür {{ tip('Access: tek VLAN, bilgisayar veya kamera gibi uç cihazlar için. Trunk: birden çok VLAN taşır, switch veya router arası için.') }}</th><th>Etiketsiz VLAN</th><th>Etiketli VLAN'lar</th>{% if st.poe %}<th>PoE</th>{% endif %}<th>Açıklama</th></tr></thead>
+    <tbody id="port-rows">{% include "_port_rows.html" %}</tbody>
+  </table></div>
+  <p class="quiet export">Bu listeyi indir: <a href="/disa-aktar/portlar.xlsx?cihaz={{ d.id }}">Excel</a>, <a href="/disa-aktar/portlar.csv?cihaz={{ d.id }}">CSV</a>. Düzenleyip Toplu işlem sayfasından geri yükleyebilirsiniz.</p>
+</section>
+{% if not p.read_only %}<section id="pane-guard" role="tabpanel" aria-labelledby="tab-guard" hidden>{% include "_guard.html" %}</section>{% endif %}
+{% if not p.read_only %}<section id="pane-extras" role="tabpanel" aria-labelledby="tab-extras" hidden>{% include "_extras.html" %}</section>{% endif %}
+<section id="pane-diag" role="tabpanel" aria-labelledby="tab-diag" hidden>{% include "_diag.html" %}</section>
+<section id="pane-traffic" role="tabpanel" aria-labelledby="tab-traffic" hidden>
+  <div id="traffic" data-url="/cihaz/{{ d.id }}/trafik.json">
+    <div class="block"><div class="chart-head"><h2>Port trafiği</h2><label class="field">Port<select id="traffic-port"></select></label>
+      <ul class="keys"><li><i class="rx"></i>Gelen <b id="now-rx"></b></li><li><i class="tx"></i>Giden <b id="now-tx"></b></li></ul></div>
+      <p class="quiet" id="traffic-note" role="status">Sayaçlar okunuyor, ilk değer birkaç saniye içinde gelir…</p>
+      <div class="chart" id="chart" hidden></div>
+      <details id="traffic-values" hidden><summary>Değerleri tablo olarak göster</summary><div class="chart-table"><table class="list compact"><thead><tr><th>Saat</th><th>Gelen</th><th>Giden</th></tr></thead><tbody></tbody></table></div></details></div>
+    <div class="scroll" id="traffic-list" hidden><table class="list compact"><thead><tr><th>Port</th><th>Gelen</th><th>Giden</th><th>Açıklama</th></tr></thead><tbody></tbody></table></div>
+    <p class="quiet">Gelen, takılı cihazdan switch'e giden trafiktir. Yalnızca bu sekme açıkken ölçülür.</p>
+  </div>
+</section>
+{% if not p.read_only %}<section id="pane-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
+  <form class="form" hx-post="/cihaz/{{ d.id }}/profil" hx-target="#changes" autocomplete="off">
+    <p class="quiet">Yukarıdaki port görünümünden portları tıklayarak seçin. Aralık için Shift ile tıklayın.</p>
+    <label>Seçili portlar<input name="ports" id="chosen" class="mono" required></label>
+    <label>Profil<select name="profile" id="profile-pick">{% for x in port_profiles %}<option value="{{ x.id }}" data-mode="{{ x.mode }}" data-vlan="{{ x.vlan or '' }}" data-tagged="{{ x.tagged|join(',') }}">{{ x.name }}</option>{% endfor %}</select><small><a href="/port-profilleri">Profilleri düzenle</a></small></label>
+    <label data-mode="access trunk"><span data-mode="access">VLAN numarası</span><span data-mode="trunk">Etiketsiz VLAN</span><input name="vlan" type="number" min="1" max="4094" list="vlan-list"></label>
+    <label data-mode="trunk">Etiketli VLAN'lar<input name="tagged" placeholder="20,30"></label>
+    <button class="btn primary">Listeye ekle</button>
+  </form>
+</section>{% endif %}
+<section id="pane-vlans" role="tabpanel" aria-labelledby="tab-vlans" hidden>
+  <datalist id="vlan-list">{% for v in st.vlans.values()|sort(attribute='id') %}<option value="{{ v.id }}">{{ v.name }}</option>{% endfor %}</datalist>
+  {% set edit = not p.read_only and not d.pending and 'vlan_create' in p.commands %}
+  {% if edit %}<p class="actions"><button type="button" class="btn primary" hx-get="/cihaz/{{ d.id }}/vlan" hx-target="#vlan-form">VLAN ekle</button></p>
+  <div id="vlan-form" aria-live="polite"></div>{% endif %}
+  <div class="scroll"><table class="list compact"><thead><tr><th>Numara</th><th>Ad</th><th>Etiketsiz portlar</th><th>Etiketli portlar</th><th>Switch IP'si</th>{% if edit %}<th aria-label="İşlem"></th>{% endif %}</tr></thead>
+    <tbody>{% for v in st.vlans.values()|sort(attribute='id') %}<tr><td>{{ v.id }}</td><td>{{ v.name or ('Varsayılan' if v.id == 1 else '') }}</td>
+    <td class="mono">{{ st.links()|selectattr('pvid', 'equalto', v.id)|map(attribute='name')|list|portspan }}</td>
+    <td class="mono">{% set n = namespace(t=[]) %}{% for port in st.links() if v.id in port.tagged %}{% set n.t = n.t + [port.name] %}{% endfor %}{{ n.t|portspan }}</td>
+    <td class="mono">{{ st.svis.get(v.id, [])|join(', ') }}</td>
+    {% if edit %}<td class="row-actions"><button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/vlan?no={{ v.id }}" hx-target="#vlan-form">Düzenle</button>{% if v.id != 1 %} <button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/vlan/sil" hx-vals='{"vlan": "{{ v.id }}"}' hx-target="#changes">Sil</button>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+</section>
+{% if not p.read_only %}<section id="pane-basic" role="tabpanel" aria-labelledby="tab-basic" hidden>
+  <div class="columns">
+  <form class="form" hx-post="/cihaz/{{ d.id }}/temel" hx-target="#changes" autocomplete="off">
+    <h2>Cihaz ayarları</h2>
+    <p class="quiet">Yalnızca değiştirmek istediğiniz alanları doldurun.</p>
+    <label>Cihaz adı (hostname)<input name="hostname" maxlength="32" placeholder="{{ st.facts.hostname }}"></label>
+    {% if 'dns' in p.commands %}<label>DNS sunucusu<input name="dns" class="mono" placeholder="192.168.1.1"></label>{% endif %}
+    {% if 'ntp' in p.commands %}<label>Saat (NTP) sunucusu {{ tip('Kayıtların tarihinin doğru olması için. İnternet yoksa ağdaki bir sunucunun IP adresini yazın.') }}<input name="ntp" class="mono" placeholder="192.168.1.1"></label>{% endif %}
+    {% if 'ssh' in p.commands %}<label class="check"><input type="checkbox" name="ssh" value="1"> SSH erişimini aç {{ tip('Şifreli yönetim bağlantısı. Eski cihazlarda anahtar üretimi birkaç dakika sürebilir.') }}</label>{% endif %}
+    <button class="btn primary">Listeye ekle</button>
+  </form>
+  {% if 'mgmt_ip' in p.commands %}<form class="form" hx-post="/cihaz/{{ d.id }}/yonetim-ip" hx-target="#changes" autocomplete="off">
+    <h2>Yönetim IP adresi</h2>
+    <p class="quiet">Uygulanınca cihaza yeni adresten bağlanılır. Bağlanılamazsa değişiklik kalıcı kaydedilmez.</p>
+    <label>Yönetim VLAN'ı<select name="vlan">{% for v in st.vlans.values()|sort(attribute='id') %}<option value="{{ v.id }}" {% if v.id in st.svis %}selected{% endif %}>{{ v.id }}{% if v.name %} ({{ v.name }}){% endif %}</option>{% endfor %}</select></label>
+    <div class="pair"><label>Yeni IP adresi<input name="ip" class="mono" required placeholder="{{ d.host }}"></label>
+    <label>Alt ağ maskesi<select name="prefix" class="mono">{% for n, m in [(16,'255.255.0.0'),(20,'255.255.240.0'),(21,'255.255.248.0'),(22,'255.255.252.0'),(23,'255.255.254.0'),(24,'255.255.255.0'),(25,'255.255.255.128'),(26,'255.255.255.192'),(27,'255.255.255.224'),(28,'255.255.255.240'),(29,'255.255.255.248'),(30,'255.255.255.252'),(8,'255.0.0.0')] %}<option value="{{ n }}" {% if n == 24 %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label></div>
+    <label>Ağ geçidi {{ tip('Cihaza başka ağlardan erişmek için gerekir. Boş bırakırsanız mevcut geçit değişmez.') }}<input name="gateway" class="mono" placeholder="{{ st.gateway or 'Değişmesin' }}"></label>
+    {% if simulation %}<p class="quiet">Simülasyonda deneme için bu cihazın ağından bir adres kullanın, örneğin <span class="mono">{{ d.host.rsplit('.', 1)[0] }}.50</span>. Başka bir ağ yazarsanız yeni adrese ulaşılamama durumunu görürsünüz.</p>{% endif %}
+    <button class="btn primary">Listeye ekle</button>
+  </form>{% endif %}
+  </div>
+</section>
+<section id="pane-access" role="tabpanel" aria-labelledby="tab-access" hidden>
+  {% set edit = not d.pending %}<div class="columns">
+  <div class="block"><h2>Kullanıcılar</h2>
+    {% if st.users %}<table class="list compact"><tbody>{% for u in st.users %}<tr><td class="mono">{{ u }}</td><td class="row-actions">{% if u == d.username %}<span class="quiet">Program bu hesabı kullanıyor</span>{% elif edit and 'user_delete' in p.commands %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/kullanici/sil" hx-vals='{{ {"ad": u}|tojson }}' hx-target="#changes" aria-label="{{ u }} kullanıcısını sil">Sil</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% elif 'user_delete' in p.commands %}<p class="quiet">Kullanıcı listesi bu cihazın ayarından okunamadı.</p>{% endif %}
+    {% if 'user' in p.commands %}<form class="form" hx-post="/cihaz/{{ d.id }}/temel" hx-target="#changes" autocomplete="off"><h3>{{ 'Yönetici hesabını değiştir' if p.user_replaces_login else 'Yönetici ekle veya şifresini değiştir' }}</h3>
+      {% if 'user' in p.warnings %}<p class="quiet">{{ p.warnings['user'] }}</p>{% endif %}
+      <label>Kullanıcı adı<input name="username" maxlength="15" required autocomplete="off"></label>
+      <div class="pair"><label>Şifre {{ tip('8-15 karakter, en az bir harf ve bir rakam. Türkçe karakter kullanmayın.') }}<input name="password" required type="password" maxlength="15" autocomplete="new-password"></label>
+      <label>Şifre (tekrar)<input name="password2" required type="password" maxlength="15" autocomplete="new-password"></label></div>
+    <button class="btn primary">Listeye ekle</button></form>{% endif %}
+  </div>
+  {% if 'snmp_add' in p.commands %}<div class="block"><h2>SNMP {{ tip('Ağ izleme programlarının switch durumunu okuması için. Topluluk adı, okuma şifresi gibidir.') }}</h2>
+    {% if st.snmp|selectattr('write')|list %}<p class="caution">Yazma yetkili bir topluluk var. Adını bilen herkes switch ayarını değiştirebilir, gerekmiyorsa silin.</p>{% endif %}
+    {% if st.snmp|selectattr('name', 'equalto', 'public')|list %}<p class="caution">"public" herkesin bildiği addır. Kullanmıyorsanız silin.</p>{% endif %}
+    {% if st.snmp %}<table class="list compact"><tbody>{% for c in st.snmp %}<tr><td class="mono">{{ c.name or 'Şifreli gösteriliyor' }}</td><td>{{ 'Okuma ve yazma' if c.write else 'Yalnızca okuma' }}</td><td class="row-actions">{% if edit and c.name %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/snmp-ayar" hx-vals='{{ {"topluluk": c.name, "sil": "1"}|tojson }}' hx-target="#changes" aria-label="{{ c.name }} topluluğunu sil">Sil</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="quiet">Tanımlı topluluk yok.</p>{% endif %}
+    <form class="form" hx-post="/cihaz/{{ d.id }}/snmp-ayar" hx-target="#changes" autocomplete="off">
+      <label>Yeni topluluk adı<input name="topluluk" class="mono" minlength="8" maxlength="32" required placeholder="izleme-2024"><small>En az 8 karakter, harf ve rakam. Yalnızca okuma yetkisi verilir (SNMP v2c).</small></label>
+      <button class="btn primary">Listeye ekle</button></form>
+    {% if st.snmp|rejectattr('name')|list %}<form class="form" hx-post="/cihaz/{{ d.id }}/snmp-ayar" hx-target="#changes" autocomplete="off"><input type="hidden" name="sil" value="1">
+      <label>Silinecek topluluğun adı<input name="topluluk" class="mono" required><small>Switch adları şifreli gösterdiği için adı elle yazın.</small></label><button class="btn bad">Silmeyi listeye ekle</button></form>{% endif %}
+  </div>{% endif %}</div>
+</section>
+<section id="pane-lag" role="tabpanel" aria-labelledby="tab-lag" hidden>
+  <p>Birden çok kabloyu tek hat gibi çalıştırır (LACP). Hız artar, kablolardan biri koparsa bağlantı sürer.</p>
+  {% if p.lag and 'lag_create' in p.commands %}{% if not d.pending %}<p class="actions"><button type="button" class="btn primary" hx-get="/cihaz/{{ d.id }}/grup" hx-target="#lag-form">Port grubu kur</button></p>{% endif %}
+  <div id="lag-form" aria-live="polite"></div>
+  {% if st.groups %}<div class="scroll"><table class="list compact"><thead><tr><th>Grup</th><th>Portlar</th><th>Etiketsiz VLAN</th><th>Etiketli VLAN'lar</th><th aria-label="İşlem"></th></tr></thead><tbody>
+    {% for g in st.groups.values() %}<tr><td>{{ g.name }}</td><td class="mono">{{ g.members|portspan }}</td><td>{{ g.pvid or '' }}</td><td>{{ g.tagged|join(', ') }}</td><td class="row-actions">{% if not d.pending %}{% if not g.special %}<button type="button" class="btn" hx-get="/cihaz/{{ d.id }}/port-ayar" hx-vals='{{ {"sec": g.name}|tojson }}' hx-target="#lag-form">VLAN ayarla</button> {% endif %}<button type="button" class="btn bad" hx-post="/cihaz/{{ d.id }}/grup/sil" hx-vals='{{ {"ad": g.name, "kapat": "1"}|tojson }}' hx-target="#changes" aria-label="{{ g.name }} grubunu sil">Sil</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="quiet">Silerken loop oluşmasın diye ilk port dışındakiler kapatılır. Fazla kabloları çıkarınca Portlar sekmesinden açın.</p>
+  {% else %}<p class="quiet">Tanımlı port grubu yok.</p>{% endif %}
+  {% else %}<p class="quiet">{{ p.label }} için port grubu komutları henüz tanımlı değil.</p>{% endif %}
+</section>
+<section id="pane-flat" role="tabpanel" aria-labelledby="tab-flat" hidden>
+  <div class="block">
+    <h2>Aptal mod: düz switch yap</h2>
+    <p>Bütün portlar aynı ağda çalışır, VLAN'lar silinir. Switch, ayarsız bir switch gibi davranır. Loop'a karşı STP ve loop koruması ayarlarına dokunulmaz.</p>
+    <form class="form" hx-post="/cihaz/{{ d.id }}/aptal/onizle" hx-target="#flat-plan" hx-disabled-elt="find .primary">
+      {% include "_flat_choices.html" %}
+      <button class="btn primary"><span class="idle">Önizle</span><span class="busy">Hazırlanıyor…</span></button>
+    </form>
+    <div id="flat-plan" aria-live="polite"></div>
+  </div>
+  <div class="block factory">
+    <h2>Fabrika ayarına sıfırla</h2>
+    {% if p.factory %}
+    <p><strong>Aptal moddan farklıdır.</strong> Cihaz adı, IP adresi, kullanıcılar ve bütün ayarlar silinir, switch yeniden başlar. Ağ birkaç dakika kesilir ve bu cihaza yeniden kurulum yapmanız gerekir.</p>
+    {% if p.factory.note %}<p class="caution">{{ p.factory.note }}</p>{% endif %}
+    {% if not d.serial %}<p class="caution">Ağdan bağlısınız. Sıfırlamadan sonra switch bu adreste olmayacak. Yanına gidip konsol kablosu takabileceğinizden emin olun.</p>{% endif %}
+    <details><summary>Gönderilecek komutlar</summary><pre class="cli">{% for c in p.factory.commands %}{{ c.lstrip('-') }}
+{% endfor %}</pre></details>
+    <form class="form" hx-post="/cihaz/{{ d.id }}/fabrika-ayari" hx-target="#device-body" hx-disabled-elt="find .bad" autocomplete="off">
+      <label>Onaylamak için cihaz adını yazın: {{ d.name }}<input name="ad" required></label>
+      <button class="btn bad"><span class="idle">Yedekle ve sıfırla</span><span class="busy">Yedek alınıyor ve sıfırlanıyor…</span></button>
+    </form>
+    {% else %}<p>{{ p.label }} için güvenilir bir sıfırlama komutu tanımlı değil. Cihazın kılavuzundaki düğme yöntemini kullanın.</p>{% endif %}
+  </div>
+</section>
+{% endif %}<section id="pane-firmware" role="tabpanel" aria-labelledby="tab-firmware" hidden><div hx-get="/cihaz/{{ d.id }}/firmware" hx-trigger="load" hx-target="#pane-firmware"></div></section>
+<section id="pane-backups" role="tabpanel" aria-labelledby="tab-backups" hidden>{% include "_backups.html" %}</section>
+{% if not p.read_only %}<section id="pane-dialect" role="tabpanel" aria-labelledby="tab-dialect" hidden>{% include "_dialect.html" %}</section>{% endif %}
+<section id="pane-config" role="tabpanel" aria-labelledby="tab-config" hidden>
+  {% if config %}<p class="quiet">Şifre ve parola özetleri gizlenmiştir.</p><pre class="cli">{{ config }}</pre>{% else %}<p>Bu cihazdan yapılandırma okunamadı.</p>{% endif %}
+</section>
+{% elif not live.error %}
+<div class="empty"><h2>Cihaz bilgileri henüz okunmadı</h2><p>Bağlandığınızda portlar, VLAN'lar ve yapılandırma okunur. Cihazın ayarı değiştirilmez.</p></div>
+{% endif %}

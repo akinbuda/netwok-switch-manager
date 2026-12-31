@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Ağ haritası · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Ağ haritası</h1>
+<p class="quiet">Hangi switch'in hangi porttan hangisine bağlı olduğunu çizer. Kayıtlı {{ count }} switch'e bağlanıp LLDP/CDP komşularını okur, ayar değiştirmez.</p>
+<div id="map">{% include "_map.html" %}</div>
+{% endblock %}

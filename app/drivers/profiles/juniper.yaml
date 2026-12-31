@@ -1,0 +1,210 @@
+id: juniper
+vendor: Juniper
+label: Juniper EX / QFX (Junos)
+note: Değişiklikler "commit confirmed" ile denenir; kaydetmezseniz cihaz 10 dakika sonra kendisi geri alır.
+verified: simulator
+driver: junos
+netmiko_type: juniper_junos
+factory_login: 'Kullanıcı adı root, şifre boştur. Junos ilk ayarda root şifresi ister; ilk kurulumu cihazın kendi sihirbazıyla yapın.'
+rollback_minutes: 10
+session:
+  prompt: '^[\w\-.]+@[\w\-.]+[>#]$'
+  config_prompt: '#$'
+  config_enter: [configure exclusive]
+  config_exit: exit
+  abort: [rollback 0]
+  more: '---\(more.*\)---.*'
+detect: { command: show version, regex: 'JUNOS|Junos:' }
+facts:
+  commands: [show version, show chassis hardware, show chassis mac-addresses]
+  hostname: '^Hostname:\s*(\S+)'
+  model: '^Model:\s*(\S+)'
+  version: '^(?:Junos: *|JUNOS .*\[)([^\s\]]+)'
+  serial: '^Chassis\s+(\S+)'
+  mac: '(?:Public|Base) (?:base )?address\s+(\S+)'
+options:
+  mode_cmd:
+    label: Port türü komutu
+    help: EX2200, EX3300 ve EX4200 gibi eski modeller "port-mode" kullanır.
+    default: interface
+    choices:
+      interface: { label: interface-mode trunk, evidence: 'ethernet-switching interface-mode ' }
+      port: { label: port-mode trunk, evidence: 'ethernet-switching port-mode ' }
+presets:
+  - label: EX2200 / EX3200 / EX3300 / EX4200
+    model: '^ex(?:2200|3200|3300|4200|4500|4550)'
+    options: { mode_cmd: port }
+answers:
+  - { expect: '(?:New|Retype new) password\s*:', send: '{{ password }}' }
+errors:
+  - '^\s*error:|syntax error|unknown command|commit failed|invalid value|missing argument'
+commit: commit confirmed 10
+commands:
+  port_security: |
+    {% if enabled %}
+    set switch-options interface {{ port }}.0 interface-mac-limit {{ max }}
+    set switch-options interface {{ port }}.0 interface-mac-limit packet-action drop
+    set switch-options interface {{ port }}.0 persistent-learning
+    {% else %}
+    delete switch-options interface {{ port }}.0
+    {% endif %}
+  lag_create: |
+    {% if lag_count <= group %}
+    set chassis aggregated-devices ethernet device-count {{ group + 1 }}
+    {% endif %}
+    set interfaces {{ name }} aggregated-ether-options lacp active
+    {% for p in ports %}
+    {% if 'set interfaces ' ~ p.name ~ ' native-vlan-id' in state.config %}
+    delete interfaces {{ p.name }} native-vlan-id
+    {% endif %}
+    {% if 'set interfaces ' ~ p.name ~ ' unit 0' in state.config %}
+    delete interfaces {{ p.name }} unit 0
+    {% endif %}
+    set interfaces {{ p.name }} ether-options 802.3ad {{ name }}
+    {% endfor %}
+  lag_delete: |
+    {% for p in ports %}
+    delete interfaces {{ p.name }} ether-options
+    set interfaces {{ p.name }} unit 0 family ethernet-switching
+    {% endfor %}
+    delete interfaces {{ name }}
+  user_delete: delete system login user {{ username }}
+  snmp_add: set snmp community {{ community }} authorization read-only
+  snmp_delete: delete snmp community {{ community }}
+  hostname: set system host-name {{ name }}
+  vlan_create: |
+    {% if vlan in state.vlans and state.vlans[vlan].name %}
+    rename vlans {{ state.vlans[vlan].name }} to {{ name }}
+    {% else %}
+    set vlans {{ name }} vlan-id {{ vlan }}
+    {% endif %}
+  vlan_delete: delete vlans {{ vref(vlan) }}
+  port_access: |
+    {% set sw = 'set interfaces ' ~ port ~ ' unit 0 family ethernet-switching' %}
+    {% set at = ' unit 0 family ethernet-switching' if opt.mode_cmd == 'port' else '' %}
+    {% if cur.mode == 'trunk' and cur.pvid %}
+    delete interfaces {{ port }}{{ at }} native-vlan-id
+    {% endif %}
+    {% if 'interfaces ' ~ port ~ ' unit 0 family ethernet-switching vlan' in state.config %}
+    delete interfaces {{ port }} unit 0 family ethernet-switching vlan
+    {% endif %}
+    {{ sw }} {{ 'port-mode' if opt.mode_cmd == 'port' else 'interface-mode' }} access
+    {{ sw }} vlan members {{ vref(vlan) }}
+  port_trunk: |
+    {% set sw = 'set interfaces ' ~ port ~ ' unit 0 family ethernet-switching' %}
+    {% set at = ' unit 0 family ethernet-switching' if opt.mode_cmd == 'port' else '' %}
+    {% if 'interfaces ' ~ port ~ ' unit 0 family ethernet-switching vlan' in state.config %}
+    delete interfaces {{ port }} unit 0 family ethernet-switching vlan
+    {% endif %}
+    {{ sw }} {{ 'port-mode' if opt.mode_cmd == 'port' else 'interface-mode' }} trunk
+    {% for v in tagged %}
+    {{ sw }} vlan members {{ vref(v) }}
+    {% endfor %}
+    set interfaces {{ port }}{{ at }} native-vlan-id {{ native }}
+  port_description: |
+    {% if text %}
+    set interfaces {{ port }} description "{{ text }}"
+    {% elif cur.description %}
+    delete interfaces {{ port }} description
+    {% endif %}
+  port_admin: |
+    {% if not enabled %}
+    set interfaces {{ port }} disable
+    {% elif 'interfaces ' ~ port ~ ' disable' in state.config %}
+    delete interfaces {{ port }} disable
+    {% endif %}
+  port_poe: |
+    {% if not enabled %}
+    set poe interface {{ port }} disable
+    {% elif 'poe interface ' ~ port ~ ' disable' in state.config %}
+    delete poe interface {{ port }} disable
+    {% else %}
+    set poe interface {{ port }}
+    {% endif %}
+  dns: set system name-server {{ server }}
+  ntp: set system ntp server {{ server }}
+  user: |
+    set system login user {{ username }} class super-user
+    set system login user {{ username }} authentication plain-text-password
+  ssh: set system services ssh
+save:
+  enter: [configure exclusive]
+  command: commit
+  exit: [exit]
+  success: 'commit complete'
+diag:
+  arp: 'show arp no-resolve | no-more'
+  macs:
+    command: show ethernet-switching table | no-more
+    row: '^\s*(?P<vlan>\S+)\s+(?P<mac>(?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+\S+\s+(?:\S+\s+)?(?P<port>(?:ge|xe|et|mge|fe|ae)[\-\d/:]+\.\d+)'
+  lldp:
+    command: show lldp neighbors | no-more
+    row: '^(?P<port>(?:ge|xe|et|mge|fe|em|me)\S+)\s+\S+\s+(?P<chassis>(?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+(?P<remote_port>.*?)\s{2,}(?P<name>\S+)\s*$'
+  errors:
+    command: show interfaces extensive | no-more
+    split: '^Physical interface: (?P<port>[^,\s]+)'
+    fields:
+      rx: 'Input errors:\s*\n\s*Errors: (\d+)'
+      crc: 'CRC/Align errors\s+(\d+)'
+      tx: 'Output errors:\s*\n.*?Errors: (\d+)'
+      drops: 'Output errors:\s*\n.*?Drops: (\d+)'
+  traffic:
+    command: show interfaces extensive | no-more
+    split: '^Physical interface: (?P<port>[^,\s]+)'
+    fields: { rx: 'Input\s+bytes\s*:\s*(\d+)', tx: 'Output\s+bytes\s*:\s*(\d+)' }
+loop:
+  stp:
+    command: show spanning-tree interface | no-more
+    row: '^\s*(?P<port>[a-z]{2}-\d+/\d+/\d+)\S*\s+\S+\s+\S+\s+\S+\s+\d+\s+(?P<status>[A-Z]{3})\s+(?P<role>[A-Z]+)'
+  log: show log messages | last 300 | no-more
+  clear_log: clear log messages
+poe:
+  tables:
+    - command: show poe interface | no-more
+      row: '^\s*(?P<port>[a-z]{2}-\d+/\d+/\d+)\s+(?P<admin>Enabled|Disabled)\s+(?P<status>ON|OFF|Searching|Fault\S*|Disabled)\s+(?P<limit>[\d.]+)W?\S*\s+(?P<priority>Low|High)\s+(?P<watt>[\d.]+)W?\s+(?P<cls>\d)?'
+features:
+  - { id: stp, on_line: '^set protocols (?:rstp|mstp|vstp|stp)\b', enable: set protocols rstp interface all, disable: delete protocols rstp }
+  - { id: lldp, on_line: '^set protocols lldp ', enable: set protocols lldp interface all, disable: delete protocols lldp }
+  - { id: igmp, on_line: '^set protocols igmp-snooping ', enable: set protocols igmp-snooping vlan all, disable: delete protocols igmp-snooping }
+firmware_note: Juniper TFTP ile güncellemeyi desteklemez. USB bellek veya SCP ile üreticinin yöntemini kullanın.
+# Port grubu, kullanıcı, SNMP ve yeniden başlatma. Komutlar gerçek cihazda doğrulanmadı.
+lag: { name: 'ae{}', reset: false }
+accounts: { users: '^set system login user (\S+) auth', snmp: '^set snmp community (?P<name>\S+) authorization.*$' }
+reboot: { command: request system reboot, answers: [{ expect: '\[yes,no\]\s*(?:\(no\))?', send: 'yes' }] }
+# Port güvenliği, sahte DHCP koruması ve kablo testi. Komutlar gerçek cihazda doğrulanmadı.
+guard: { port_line: '^set switch-options interface (?P<ports>\S+) interface-mac-limit (?P<max>\d+)$' }
+cable:
+  start: ['request diagnostics tdr start interface {{ port }}']
+  wait: 6
+  show: show diagnostics tdr interface {{ port }} | no-more
+  row: 'MDI pair\s*:\s*(?P<pair>\d-\d)|Cable status\s*:\s*(?P<status>\S+)|Distance fault\s*:\s*(?P<length>\d+)'
+# Ek özellikler (core/extras.py). Komutlar gerçek cihazda doğrulanmadı.
+extras:
+  root:
+    add: |
+      set protocols rstp bridge-priority {{ priority // 1024 if priority is number else (priority|int) // 1024 }}k
+    remove: |
+      delete protocols rstp bridge-priority
+    each: ['^set protocols rstp bridge-priority (?P<kilo>\d+)k']
+  route:
+    add: |
+      {% if old %}
+      delete routing-options static route {{ net }}
+      {% endif %}
+      set routing-options static route {{ net }} next-hop {{ via }}
+    remove: |
+      delete routing-options static route {{ net }}
+    each: ['^set routing-options static route (?!0\.0\.0\.0/0)(?P<net>\S+) next-hop (?P<via>\S+)']
+  svi:
+    add: |
+      set interfaces irb unit {{ vlan }} family inet address {{ address }}
+      set vlans {{ vref(vlan|int) }} l3-interface irb.{{ vlan }}
+    remove: |
+      delete vlans {{ vref(vlan|int) }} l3-interface
+      delete interfaces irb unit {{ vlan }}
+  syslog:
+    add: |
+      set system syslog host {{ server }} any notice
+    remove: |
+      delete system syslog host {{ server }}
+    each: ['^set system syslog host (?P<server>\S+) any']

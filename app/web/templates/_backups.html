@@ -1,0 +1,8 @@
+{% from "_macros.html" import problem %}
+{% if backup_error %}{{ problem(backup_error, d) }}{% elif taken %}<div class="notice ok" role="status">Yedek alındı.</div>{% elif uploaded %}<div class="notice ok" role="status">Dosya listeye eklendi. Switch'e henüz bir şey gönderilmedi.</div>{% endif %}
+<p class="quiet">Her değişiklikten önce otomatik yedek alınır. Düzenli yedek için <a href="/oto-yedek">Otomatik yedek</a> sayfasını kullanın. Yedek dosyaları cihazdaki parola özetlerini içerebilir, paylaşırken dikkat edin.</p>
+<p><button class="btn" hx-post="/cihaz/{{ d.id }}/yedek" hx-target="#pane-backups" hx-disabled-elt="this"><span class="idle">Şimdi yedekle</span><span class="busy">Yedekleniyor…</span></button></p>
+<form class="inline" hx-post="/cihaz/{{ d.id }}/yedek-yukle" hx-target="#pane-backups" hx-encoding="multipart/form-data" hx-disabled-elt="find button"><label>Bilgisayardaki bir yedeği ekle<input type="file" name="dosya" required></label><button class="btn">Listeye ekle</button></form>
+{% if backups %}<div class="scroll"><table class="list compact"><thead><tr><th>Tarih</th><th>Neden</th><th>Cihaz adı</th><th>Boyut</th><th><span class="vh">İşlem</span></th></tr></thead>
+<tbody>{% for b in backups %}<tr><td><a class="name" href="/cihaz/{{ d.id }}/yedek/{{ b.name }}">{{ b.taken.strftime('%d.%m.%Y %H:%M:%S') }}</a></td><td>{{ b.reason }}</td><td>{{ b.hostname }}</td><td>{{ '%.1f'|format(b.size / 1024) }} KB</td><td class="right"><a class="btn" href="/cihaz/{{ d.id }}/yedek/{{ b.name }}">{{ 'Aç' if p and p.read_only else 'Geri yükle' }}</a> <a href="/cihaz/{{ d.id }}/yedek/{{ b.name }}/indir" download>İndir</a></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>Bu cihaz için henüz yedek yok.</p>{% endif %}

@@ -1,0 +1,5 @@
+id: dlink_smart_dgs1500
+extends: dlink_smart
+label: D-Link DGS-1500 Smart (web arayüzlü)
+commands: { port_description: null, port_poe: null }
+cable: null

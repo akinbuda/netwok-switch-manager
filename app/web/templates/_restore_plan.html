@@ -1,0 +1,17 @@
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>
+{% else %}
+{% for n in rp.notes %}<p class="caution">{{ n }}</p>{% endfor %}
+{% if not rp.plan or not rp.plan.commands %}<div class="notice ok"><strong>Gönderilecek bir şey yok</strong><p>Otomatik geri yüklenebilen ayarlar zaten yedekteki gibi.</p></div>
+{% else %}<section class="draft">
+  <h2>Geri yüklenecekler</h2>
+  <ol><li>Şu anki ayarın yedeğini al</li>{% for t in rp.plan.summary %}<li>{{ t }}</li>{% endfor %}<li>Yeniden bağlanıp sonucu doğrula</li></ol>
+  {% for w in rp.plan.warnings %}<p class="caution">{{ w }}</p>{% endfor %}
+  <details><summary>Gönderilecek komutlar ({{ rp.plan.commands|length + rp.plan.finish|length }})</summary><pre class="cli">{{ (rp.plan.commands + rp.plan.finish)|map('mask')|join('\n') }}</pre></details>
+  <form hx-post="/cihaz/{{ d.id }}/yedek/{{ backup_name }}/geri/uygula" hx-target="#restore-plan" hx-disabled-elt="find .primary" hx-confirm="Bu yedek {{ d.name }} cihazına geri yüklensin mi?">
+    <input type="hidden" name="onay" value="{{ rp.plan.digest }}">{% if others %}<input type="hidden" name="digerleri" value="1">{% endif %}
+    <button class="btn primary"><span class="idle">Yedekle ve geri yükle</span><span class="busy">Uygulanıyor ve doğrulanıyor, 1-2 dakika sürebilir…</span></button></form>
+  <p class="quiet">Kalıcı kaydetme bundan sonra ayrıca sorulur. Kaydetmeden switch'i kapatıp açarsanız şimdiki ayarına döner.</p>
+</section>{% endif %}
+{% if rp.manual %}<div class="notice warn"><strong>Geri yüklenmeyecek satırlar ({{ rp.manual|length }})</strong><p>Yedekte var, ama şifre, kullanıcı, erişim veya özel ayar oldukları için otomatik gönderilmez.</p><pre class="cli">{{ rp.manual|map('mask')|join('\n') }}</pre></div>{% endif %}
+{% if rp.extra %}<details><summary>Yedekte olmayan ve silinmeyecek satırlar ({{ rp.extra|length }})</summary><pre class="cli">{{ rp.extra|map('mask')|join('\n') }}</pre></details>{% endif %}
+{% endif %}

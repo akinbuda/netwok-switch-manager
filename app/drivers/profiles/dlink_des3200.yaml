@@ -1,0 +1,7 @@
+id: dlink_des3200
+extends: dlink
+label: D-Link DES-3000 / 3028 / 3200 / 3528
+note: '"config vlan ..." komutlarını kullanan DES-3000 ailesi.'
+# Ek özellikler (core/extras.py). Komutlar D-Link kılavuzundan alındı, gerçek cihazda doğrulanmadı.
+extras:
+  dhcp: null

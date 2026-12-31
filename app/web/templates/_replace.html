@@ -1,0 +1,14 @@
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if swap %}<form class="block" hx-post="/degistir/ekle" hx-target="#swap" hx-disabled-elt="find .primary">
+  <input type="hidden" name="eski" value="{{ old.id }}/{{ backup }}"><input type="hidden" name="yeni" value="{{ new.id }}">
+  <h2>{{ old.name }} → {{ new.name }}</h2>
+  <p>Kabloyu hangi porttan hangi porta taşıyacağınızı kontrol edin. Portlar sıradan eşlendi, değiştirebilirsiniz.</p>
+  {% macro table(moves) %}<div class="scroll"><table class="list compact"><thead><tr><th>Eski port</th><th>Ayarı</th><th>Yeni port</th></tr></thead><tbody>{% for m in moves %}<tr><td class="mono">{{ m.old }}</td><td>{{ m.text }}</td><td><select name="m_{{ m.old }}" aria-label="{{ m.old }} yeni portu" hx-post="/degistir/plan" hx-target="#swap" hx-trigger="change"><option value="">Taşınmasın</option>{% for n in ports %}<option value="{{ n }}" {% if n == m.new %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+  {% set used = swap.moves|selectattr('used')|list %}{% set rest = swap.moves|rejectattr('used')|list %}
+  {% if used %}{{ table(used) }}{% else %}<p class="quiet">Yedekte ayarlı port yok, hepsi VLAN 1'de.</p>{% endif %}
+  {% if rest %}<details><summary>Ayarsız portlar ({{ rest|length }})</summary>{{ table(rest) }}</details>{% endif %}
+  <details {% if lines|length < 13 %}open{% endif %}><summary>Taşınacaklar ({{ lines|length }})</summary><ul>{% for x in lines %}<li>{{ x }}</li>{% endfor %}</ul></details>
+  <h3>Elle yapmanız gerekenler</h3><ul class="caution-list">{% for x in swap.manual %}<li>{{ x }}</li>{% endfor %}</ul>
+  <div class="actions"><button class="btn primary" {% if not lines %}disabled{% endif %}>Yeni switch'in listesine ekle</button><a class="btn" href="/cihaz/{{ old.id }}/yedek/{{ backup }}">Eski yedeği aç</a></div>
+  <p class="quiet">Hiçbir şey hemen gönderilmez. Yeni switch'in sayfasında komutları görüp onaylarsınız.</p>
+</form>{% endif %}

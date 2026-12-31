@@ -1,0 +1,36 @@
+{% from "_macros.html" import difftable %}
+{% set cls = {'ready': '', 'same': 'connected', 'blocked': 'auth', 'running': 'auth', 'applied': 'connected', 'saving': 'auth', 'saved': 'connected', 'failed': 'error'} %}
+{% set u = '/toplu/is/' ~ job.id %}
+<div {% if job.busy %}hx-get="{{ u }}/durum" hx-trigger="load delay:1s" hx-target="#job"{% endif %}>
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% set left = job.count('ready') %}
+{% if job.stage == 'preparing' %}<p class="live">Cihazlar okunuyor: {{ job.items|length - job.count('waiting') }} / {{ job.items|length }}. Henüz hiçbir şey gönderilmedi.</p>
+{% elif job.stage == 'ready' %}
+<form class="draft" hx-post="{{ u }}/basla" hx-target="#job" hx-disabled-elt="find .primary">
+  <h2>Önce tek cihazda deneyin</h2>
+  <p>Aşağıdaki komutları kontrol edin. Deneme sırasında diğer {{ left - 1 }} cihaza dokunulmaz.</p>
+  <label class="field">Deneme cihazı<select name="canary">{% for i in job.items if i.status == 'ready' %}<option value="{{ i.device_id }}">{{ i.name }}</option>{% endfor %}</select></label>
+  <div class="actions"><button class="btn primary">Yedekle ve bu cihazda dene</button><button type="button" class="btn" hx-post="{{ u }}/durdur" hx-target="#job">Vazgeç</button></div>
+</form>
+{% elif job.stage == 'canary' %}<p class="live">{{ job.canary_name }} üzerinde deneniyor ve yeniden bağlanıp doğrulanıyor…</p>
+{% elif job.stage == 'review' %}
+<div class="result ok"><h2>{{ job.canary_name }} üzerinde çalıştı</h2>
+  <p>Değişiklik doğrulandı ama henüz kalıcı değil. Aşağıdaki farkı ve cihazın gerçekten çalıştığını kontrol edin.</p>
+  <div class="actions"><button class="btn primary" hx-post="{{ u }}/onayla" hx-target="#job" hx-disabled-elt="this">{% if left %}Sorun yok, kaydet ve kalan {{ left }} cihaza uygula{% else %}Sorun yok, kalıcı kaydet{% endif %}</button>
+  <button class="btn" hx-post="{{ u }}/durdur" hx-target="#job">Burada durdur</button></div></div>
+{% elif job.stage == 'running' %}<p class="live">Uygulanıyor: {{ job.count('saved') }} cihaz tamam, {{ left }} cihaz sırada.</p>
+  <p class="actions"><button class="btn bad" hx-post="{{ u }}/durdur" hx-target="#job" {% if job.cancel %}disabled{% endif %}>{{ 'Bu cihazdan sonra durulacak' if job.cancel else 'Durdur' }}</button></p>
+{% elif job.stage == 'done' %}<div class="notice ok"><strong>{{ job.message or job.count('saved') ~ ' cihaz tamamlandı ve kalıcı kaydedildi.' }}</strong></div>
+{% else %}<div class="notice {{ 'bad' if job.count('failed') else 'warn' }}" role="alert"><strong>{{ job.message }}</strong>
+  <p>{{ job.count('saved') }} cihaz tamamlandı, {{ job.count('skipped') }} cihaza dokunulmadı.</p>
+  {% if job.count('skipped') %}<p class="actions"><button class="btn" hx-post="{{ u }}/yeniden" hx-target="#job">Dokunulmayan cihazlar için yeniden hazırla</button></p>{% endif %}</div>{% endif %}
+<div class="scroll"><table class="list"><thead><tr><th>Cihaz</th><th>Durum</th><th>Yapılacaklar</th></tr></thead><tbody>
+{% for i in job.items %}<tr class="top-row"><td><a class="name" href="/cihaz/{{ i.device_id }}">{{ i.name }}</a>{% if i.device_id == job.canary and job.stage != 'ready' %}<span class="sub">deneme cihazı</span>{% endif %}</td>
+<td><span class="badge {{ cls.get(i.status, '') }}">{{ i.label }}</span></td>
+<td>{% if i.note %}<p class="detail">{{ i.note }}</p>{% endif %}
+{% if i.plan %}{% for w in i.plan.warnings %}<p class="caution">{{ w }}</p>{% endfor %}
+<ul class="plain">{% for s in i.plan.summary[:6] %}<li>{{ s }}</li>{% endfor %}{% if i.plan.summary|length > 6 %}<li class="soft">ve {{ i.plan.summary|length - 6 }} değişiklik daha</li>{% endif %}</ul>
+<details {% if job.stage == 'ready' and loop.index == 1 %}open{% endif %}><summary>Komutlar ({{ i.plan.commands|length }})</summary><pre class="cli">{{ i.plan.commands|map('mask')|join('\n') }}</pre></details>{% endif %}
+{% if i.outcome and i.outcome.diff %}<details {% if job.stage == 'review' %}open{% endif %}><summary>Yapılandırma farkı</summary>{{ difftable(i.outcome.diff) }}</details>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+</div>

@@ -1,0 +1,46 @@
+{% if error %}<div class="notice bad" role="alert"><strong>{{ error.detail or error.title }}</strong>{% if error.hint %}<p>{{ error.hint }}</p>{% endif %}</div>{% endif %}
+{% if run %}{% set v = run.verdict %}
+<div id="quick-run" data-verdict="{{ v }}" {% if run.running %}hx-get="/loop/durum" hx-trigger="load delay:1s" hx-target="#quick"{% endif %}>
+<section class="verdict {{ {'loop': 'loop', 'suspect': 'suspect', 'clean': 'clean'}.get(v, 'wait') }}">
+  <h2>{{ {'loop': 'Loop var', 'suspect': 'Loop olabilir', 'clean': 'Çalışan loop yok', 'nocable': 'Laptop\'un kablosu takılı değil', 'deaf': 'Sonuç alınamadı', 'unsure': 'Belirgin bir loop işareti yok'}.get(v, 'Kontrol ediliyor…' if run.running else 'Kontrol tamamlanmadan durduruldu') }}</h2>
+  {% for x in r.reasons %}<p>{{ x }}</p>{% endfor %}
+  {% if v in ('loop', 'suspect') %}{% if run.ports.state == 'found' %}<p><strong>Şimdi:</strong> aşağıda yazan portlardan birinin kablosunu çıkarın.</p>
+  {% elif v == 'loop' %}<p><strong>Şimdi:</strong> kabloları teker teker çıkarın. Bu ekran yeşile dönünce son çıkardığınız kablo loop'un parçasıdır.</p>{% endif %}
+  {% elif v == 'clean' %}<p>Deneme paketleri geri dönmedi, ağdaki yayın trafiği normal.</p>
+  {% elif v == 'unsure' %}<p>Npcap kurulu olmadığı için deneme paketi gönderilemedi. Loop olmadığı kesin söylenemez.</p>
+  {% elif v == 'deaf' %}<p>Kart gönderilen paketleri bile göstermiyor. Kabloyu ve kart seçimini kontrol edin, olmazsa programı yönetici olarak açın.</p>
+  {% elif v == 'nocable' %}<p>Kabloyu takın, kontrol kendiliğinden devam eder.</p>{% endif %}
+  <p class="actions">{% if run.running %}<button class="btn" hx-post="/loop/durdur" hx-target="#quick">Durdur</button><span class="quiet">{{ run.adapter.name }} izleniyor</span>{% else %}<span class="quiet">Kontrol durdu. Yukarıdaki sonuç son duruma aittir.</span>{% endif %}</p>
+</section>
+{% if run.culprit %}<div class="notice ok"><strong>Loop bu porttaydı: {{ run.culprit }}</strong><p>Bu portun kablosunu takmayın. Diğer ucunun nereye gittiğini bulun.</p></div>{% endif %}
+{% set f = run.ports %}{% if f.state == 'found' or f.state != 'idle' and v in ('loop', 'suspect') %}<section class="block"><h2>Hangi port?</h2>
+  {% if f.state == 'found' %}{% for s in f.spots %}
+  <p class="where">{% if v == 'clean' %}Loop sırasında yoğun yayın gelen portlar:{% elif s.certain %}Loop büyük ihtimalle bu portlarda:{% else %}Loop büyük ihtimalle bu portun arkasındaki cihazda:{% endif %} {% for n, x in s.ports %}<span class="port-chip">{{ n }}</span> {% endfor %}</p>
+  <p class="quiet">{{ s.name or 'Switch' }} ({{ s.host }}). Switch'e gelen broadcast: {% for n, x in s.ports %}{{ n }}: {{ x }} paket/sn{{ '' if loop.last else ', ' }}{% endfor %}</p>{% endfor %}
+  {% elif f.state == 'looking' %}<p class="quiet">Port sayaçları okunmaya çalışılıyor…</p>
+  {% elif f.state == 'quiet' %}<p>Switch'in sayaçları okundu ama hiçbir porta yoğun yayın gelmiyor. Loop başka bir switch'te olabilir. Kabloları teker teker çıkarın.</p>
+  {% elif f.state == 'noip' %}<p>Laptop bu ağda IP almadığı için switch'e port sorulamadı. Kabloları teker teker çıkarın.</p>
+  {% else %}<p>Port numarası okunamadı{% if f.asked %}: {{ f.asked }} yanıt vermedi{% endif %}. Switch'te SNMP kapalı olabilir, topluluk adı <span class="mono">public</span> olmayabilir, yönetim IP'si başka bir VLAN'da olabilir ya da loop yüzünden switch yanıt veremiyordur. Kabloları teker teker çıkarın.</p>{% endif %}
+</section>{% endif %}
+{% if run.pulls %}<section class="block"><h2>Denenen kablolar</h2><table class="list events"><tbody>{% for p in run.pulls %}<tr><td class="mono">{{ p.at }}</td><td>{{ p.port }}</td><td>{{ {'wait': 'Bekleniyor…', 'loop': 'Loop sürüyor, bu kablo değil. Geri takabilirsiniz.', 'found': 'Loop bitti, bu portun kablosuydu.', 'unknown': 'Sonuç anlaşılamadı, yeniden deneyin.'}[p.result] }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+<div class="columns quick-facts">
+<section class="block"><h2>Takılı olduğunuz switch</h2>
+  {% if r.switch or r.bridge %}<table class="list"><tbody>
+  {% if r.switch %}{% for k, x in [('Ad', r.switch.name), ('Model', r.switch.model), ('IP adresi', r.switch.ip), ('Laptop\'un portu', r.switch.port)] if x %}<tr><th>{{ k }}</th><td>{{ x }}</td></tr>{% endfor %}{% endif %}
+  {% if r.bridge %}<tr><th>Marka</th><td>{{ maker or 'Bilinmiyor' }} <span class="mono quiet">{{ r.bridge.mac }}</span></td></tr>
+  {% if r.bridge.port and not (r.switch and r.switch.port) %}<tr><th>Laptop'un portu</th><td>{{ r.bridge.port }} (STP numarası)</td></tr>{% endif %}
+  <tr><th>{{ r.bridge.version }}</th><td>Açık{% if r.roots > 1 %}. Ana switch {{ r.roots }} kez değişti, ağ kararsız{% elif r.topology %}. Ağda bağlantı değişikliği bildirildi{% endif %}</td></tr>{% endif %}
+  </tbody></table>{% endif %}
+  {% if run.stp_silent and v in ('loop', 'suspect', 'clean') %}<p>STP duyurusu duyulmadı. STP büyük olasılıkla kapalı, yani bu switch loop'a karşı korumasız olabilir.</p>{% elif not r.bridge and not r.switch %}<p class="quiet">Switch kendini duyurunca burada görünür. 30 saniye sürebilir.</p>{% endif %}
+</section>
+<section class="block"><h2>Ağdaki yayın</h2>
+  <table class="list"><tbody>
+  {% if run.exact %}<tr><th>Broadcast</th><td>{{ r.broadcast }} paket/sn</td></tr><tr><th>Multicast</th><td>{{ r.multicast }} paket/sn{% if r.multicast > 500 %} <span class="quiet">(kamera ya da TV yayını olabilir)</span>{% endif %}</td></tr>
+  {% else %}<tr><th>Gelen paket</th><td>{{ run.rate }} paket/sn</td></tr>{% endif %}
+  {% if v in ('loop', 'suspect') %}{% for m, who, n in talkers %}<tr><th>{{ 'En çok yayın yapan' if loop.first else '' }}</th><td>{{ who or 'Bilinmeyen üretici' }} <span class="mono quiet">{{ m }}</span></td></tr>{% endfor %}{% endif %}
+  </tbody></table>
+</section>
+</div>
+{% if run.log %}<section class="block"><h2>Olanlar</h2><table class="list events"><tbody>{% for at, kind, text in run.log %}<tr><td class="mono">{{ at }}</td><td>{{ text }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+</div>
+{% endif %}

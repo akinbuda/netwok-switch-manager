@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tip %}
+{% block title %}Şifresiz loop kontrolü · Switch Aracı{% endblock %}
+{% block main %}
+<h1>Şifresiz loop kontrolü</h1>
+<p class="quiet">Laptop'u ağ kablosuyla switch'in boş bir portuna takıp başlatın. Şifre gerekmez, switch eklenmez, ayarı değiştirilmez.</p>
+{% if not exact %}<div class="notice warn"><strong>Kesin sonuç için Npcap gerekli</strong><p>Npcap olmadan yalnızca kartın paket sayısına bakılır: ağır bir loop fark edilir, hafif olanı kaçabilir. Sahaya gitmeden önce npcap.com adresinden kurun.</p></div>{% endif %}
+<form class="inline" hx-post="/loop/basla" hx-target="#quick" hx-disabled-elt="find button">
+  <label>Ağ kartı<select name="adapter">{% for a in cards %}<option value="{{ a.id }}">{{ a.name }}{{ '' if a.up else ' (kablo takılı değil)' }}{% if a.description %} · {{ a.description }}{% endif %}</option>{% else %}<option value="">Kablolu kart bulunamadı</option>{% endfor %}</select></label>
+  <button class="btn primary"><span class="idle">Kontrolü başlat</span><span class="busy">Başlıyor…</span></button>
+  <label class="check sound"><input type="checkbox" id="loop-sound" checked> Sonuç değişince ses çıkar</label>
+</form>
+<section class="block" id="cable">
+  <h2>Kablo çekme yardımcısı</h2>
+  <p class="quiet">Loop varken bir kabloyu çıkarın, port numarasını yazıp Enter'a basın. Program sonucu 6-10 saniyede yazar, siz de hangi portu denediğinizi unutmazsınız.</p>
+  <form class="inline" id="cable-form" hx-post="/loop/kablo" hx-target="#cable-error" hx-disabled-elt="find button">
+    <label>Çıkardığım port<input name="port" maxlength="24" autocomplete="off" placeholder="15"></label>
+    <button class="btn">Çıkardım</button>
+  </form>
+  <div id="cable-error"></div>
+</section>
+<div id="quick" aria-live="polite">{% include "_quickloop.html" %}</div>
+<section class="block">
+  <h2>Loop yapan kablo nasıl bulunur?</h2>
+  <ol class="how">
+    <li>Kontrolü başlatın ve sonucun <strong>Loop var</strong> olmasını bekleyin.</li>
+    <li>Ekranda port numarası çıkarsa önce o portların kablosunu çıkarın. Bunun için switch'in SNMP <span class="mono">public</span> okumasına açık olması gerekir.</li>
+    <li>Port numarası çıkmazsa kabloları <strong>teker teker</strong> çıkarıp <strong>Çıkardığım port</strong> kutusuna yazın. <em>Loop sürüyor</em> yazarsa kabloyu geri takıp sonrakine geçin.</li>
+    <li>Sonuç yeşile dönünce son çıkardığınız kablo loop'un parçasıdır. Ses açıksa ekrana bakmanız gerekmez.</li>
+    <li>O kablonun diğer ucunu bulun. Çoğunlukla aynı switch'e, duvar prizine ya da masadaki küçük bir switch'e dönüyordur.</li>
+    <li>Hiçbir kablo tek başına sonucu değiştirmiyorsa birden fazla loop olabilir. Bu kez çıkardıklarınızı geri takmadan devam edin.</li>
+  </ol>
+  <p class="quiet">Bu kontrol yalnızca laptop'un takılı olduğu VLAN'ı görür. Switch loop'u kendisi engellediyse (STP veya loop koruması) sonuç temiz çıkar, çünkü o an dönen paket yoktur. Portları kesin görmek için switch'i şifresiyle ekleyip <a href="/teshis">Teşhis</a> sayfasındaki kontrolü kullanın.</p>
+</section>
+{% endblock %}
